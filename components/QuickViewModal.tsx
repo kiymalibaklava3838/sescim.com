@@ -201,10 +201,15 @@ export default function QuickViewModal() {
             <span className="font-display font-black text-[10px] tracking-widest uppercase text-brand-red bg-brand-red/10 px-2 py-0.5 rounded">
               {product.kategori}
             </span>
-            {product.marka && (
-              <span className="text-xs font-semibold text-slate-500">
-                {product.marka}
-              </span>
+            {product.marka && product.marka.trim() && (
+              <Link
+                href={`/urunler?marka=${encodeURIComponent(product.marka.trim())}`}
+                onClick={() => setProduct(null)}
+                className="inline-flex items-center gap-0.5 text-xs font-display font-bold uppercase tracking-wider text-slate-600 hover:text-brand-red bg-slate-100 hover:bg-brand-red/10 px-2 py-0.5 rounded transition-colors"
+                title={`${product.marka.trim()} markasına ait tüm ürünleri gör`}
+              >
+                {product.marka.trim()}
+              </Link>
             )}
           </div>
 

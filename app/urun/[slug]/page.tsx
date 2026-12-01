@@ -357,7 +357,23 @@ export default async function UrunDetayPage({ params }: Props) {
             <div className="font-display font-semibold text-xs tracking-widest uppercase text-brand-red mb-3">
               {product.urun_tipi || product.alt_kategori || product.kategori}
             </div>
-            <h1 className="font-display font-black text-2xl sm:text-3xl md:text-5xl uppercase text-slate-900 leading-tight mb-4 break-words">{product.ad}</h1>
+            <h1 className="font-display font-black text-2xl sm:text-3xl md:text-5xl uppercase text-slate-900 leading-tight mb-3 break-words">{product.ad}</h1>
+
+            {/* Marka Bağlantısı (Amazon / Hepsiburada Stili) */}
+            {product.marka && product.marka.trim() && (
+              <div className="flex flex-wrap items-center gap-2 mb-4">
+                <span className="text-xs font-body text-slate-500">Marka:</span>
+                <Link
+                  href={`/urunler?marka=${encodeURIComponent(product.marka.trim())}`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-brand-red/10 border border-slate-200 hover:border-brand-red/30 text-xs font-display font-bold uppercase tracking-wider text-slate-800 hover:text-brand-red transition-all group"
+                  title={`${product.marka.trim()} markasına ait tüm ürünleri gör`}
+                >
+                  <span>{product.marka.trim()}</span>
+                  <ChevronRight size={13} className="text-slate-400 group-hover:text-brand-red group-hover:translate-x-0.5 transition-all" />
+                </Link>
+              </div>
+            )}
+
             <div className="w-12 h-0.5 bg-brand-red mb-4" />
 
             {/* Ürün Rozetleri & Aciliyet Tetikleyicileri */}

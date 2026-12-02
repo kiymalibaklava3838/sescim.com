@@ -95,6 +95,61 @@ export default function AdminSiparisler() {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [updatingKargo, setUpdatingKargo] = useState<string | null>(null)
+  const [refundingId, setRefundingId] = useState<string | null>(null)
+  const [refundAmountMap, setRefundAmountMap] = useState<Record<string, string>>({})
+  const [refundNoteMap, setRefundNoteMap] = useState<Record<string, string>>({})
+
+  const handlePaytrIade = async (siparis: Siparis) => {
+    const rawAmount = refundAmountMap[siparis.id]
+    const amountNum = rawAmount !== undefined && rawAmount.trim() !== ''
+      ? parseFloat(rawAmount.replace(',', '.'))
+      : Number(siparis.toplam_tutar || 0)
+
+    if (!Number.isFinite(amountNum) || amountNum <= 0 || amountNum > Number(siparis.toplam_tutar || 0) + 0.01) {
+      alert(`Geçerli bir iade tutarı girin (En fazla ${Number(siparis.toplam_tutar || 0).toLocaleString('tr-TR')} ₺).`)
+      return
+    }
+
+    const onay = confirm(
+      `⚠️ PAYTR KARTA PARA İADESİ ONAYI\n\n` +
+      `Sipariş No: ${siparis.siparis_no}\n` +
+      `Müşteri: ${siparis.ad_soyad}\n` +
+      `İade Edilecek Tutar: ${amountNum.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺\n\n` +
+      `Bu tutar PayTR üzerinden müşterinin kredi kartına geri iade edilecek ve sipariş iptal/iade olarak güncellenecektir. Onaylıyor musunuz?`
+    )
+    if (!onay) return
+
+    setRefundingId(siparis.id)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/api/admin/paytr-iade', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token || ''}`,
+        },
+        body: JSON.stringify({
+          siparis_id: siparis.id,
+          siparis_no: siparis.siparis_no,
+          return_amount: amountNum,
+          cancel_order: true,
+          admin_notu: (refundNoteMap[siparis.id] || '').trim() || 'Admin siparişler panelinden PayTR kart iadesi yapıldı.',
+        }),
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data?.error) {
+        throw new Error(data?.error || 'PayTR iade işlemi başarısız oldu.')
+      }
+
+      alert(`✅ ${siparis.siparis_no} siparişi için ${amountNum.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺ PayTR kart iadesi başarıyla tamamlandı!`)
+      await loadSiparisler(0)
+    } catch (err: any) {
+      alert(`❌ İade Hatası: ${err.message || 'Bilinmeyen hata'}`)
+    } finally {
+      setRefundingId(null)
+    }
+  }
   const [kargoInputs, setKargoInputs] = useState<Record<string, string>>({})
   const [kargoFirmaInputs, setKargoFirmaInputs] = useState<Record<string, string>>({})
   const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>({})
@@ -528,6 +583,15 @@ export default function AdminSiparisler() {
                     {siparis.odeme_durumu === 'odendi' && (
                       <span className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-green-500/10 border border-green-500/30 text-green-600">ÖDENDİ (PayTR)</span>
                     )}
+                    {siparis.durum === 'iptal' && siparis.odeme_tipi === 'kart' && siparis.odeme_durumu === 'odendi' && (
+                      <span className="font-display font-black text-[10px] tracking-widest uppercase px-2 py-0.5 bg-amber-500 text-white rounded animate-pulse">KARTA İADE BEKLİYOR</span>
+                    )}
+                    {siparis.odeme_durumu === 'iade_edildi' && (
+                      <span className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-purple-500/10 border border-purple-500/30 text-purple-700">İADE EDİLDİ (PayTR)</span>
+                    )}
+                    {siparis.odeme_durumu === 'kismi_iade' && (
+                      <span className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 text-amber-700">KISMİ İADE</span>
+                    )}
                     {siparis.odeme_durumu === 'odeme_hatasi' && (
                       <span className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-red-500/10 border border-red-500/30 text-red-600">ÖDEME BAŞARISIZ</span>
                     )}
@@ -622,14 +686,69 @@ export default function AdminSiparisler() {
                             <div className="font-body text-xs text-slate-900/40 mb-1">Yöntem: <span className="text-slate-900/80 font-bold">{ODEME_TIPI[siparis.odeme_tipi] || siparis.odeme_tipi}</span></div>
                             <div className="font-body text-xs text-slate-900/40">Durum: <span className={
                               siparis.odeme_durumu === 'odendi' ? 'text-green-600 font-bold' :
+                              siparis.odeme_durumu === 'iade_edildi' ? 'text-purple-700 font-bold' :
+                              siparis.odeme_durumu === 'kismi_iade' ? 'text-amber-700 font-bold' :
                               siparis.odeme_durumu === 'odeme_hatasi' ? 'text-red-600 font-bold' :
                               'text-amber-600 font-bold'
                             }>
                               {siparis.odeme_durumu === 'odendi' ? '✅ ÖDEME ALINDI (PayTR)' :
+                               siparis.odeme_durumu === 'iade_edildi' ? '↩️ KARTA İADE EDİLDİ (PayTR)' :
+                               siparis.odeme_durumu === 'kismi_iade' ? '↩️ KISMİ İADE YAPILDI' :
                                siparis.odeme_durumu === 'odeme_hatasi' ? '❌ ÖDEME BAŞARISIZ / İPTAL' :
                                '⏳ ÖDEME BEKLİYOR'}
                             </span></div>
                         </div>
+
+                        {/* PayTR Doğrudan Kart İadesi Kutusu */}
+                        {siparis.odeme_tipi === 'kart' && (siparis.odeme_durumu === 'odendi' || siparis.odeme_durumu === 'kismi_iade') && (
+                          <div className="bg-amber-50 border border-amber-200 p-4 rounded-lg space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-display font-bold text-[10px] uppercase tracking-widest text-amber-800">
+                                PayTR Kart İadesi
+                              </span>
+                              <span className="text-[11px] font-mono font-bold text-slate-700">
+                                Maks: {Number(siparis.toplam_tutar || 0).toLocaleString('tr-TR')} ₺
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 gap-2">
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="1"
+                                max={Number(siparis.toplam_tutar || 0)}
+                                value={refundAmountMap[siparis.id] ?? String(siparis.toplam_tutar || '')}
+                                onChange={(e) => setRefundAmountMap((prev) => ({ ...prev, [siparis.id]: e.target.value }))}
+                                placeholder="İade tutarı (TL)"
+                                className="w-full px-3 py-2 text-xs font-mono bg-white border border-amber-300 rounded focus:outline-none focus:border-brand-red"
+                              />
+                              <input
+                                type="text"
+                                value={refundNoteMap[siparis.id] ?? ''}
+                                onChange={(e) => setRefundNoteMap((prev) => ({ ...prev, [siparis.id]: e.target.value }))}
+                                placeholder="İade notu (opsiyonel)"
+                                className="w-full px-3 py-2 text-xs bg-white border border-amber-200 rounded focus:outline-none focus:border-brand-red"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              disabled={refundingId === siparis.id}
+                              onClick={() => handlePaytrIade(siparis)}
+                              className="w-full py-2.5 px-3 bg-brand-red hover:bg-red-700 disabled:opacity-50 text-white font-display font-bold text-[11px] uppercase tracking-wider rounded transition-colors flex items-center justify-center gap-2 shadow-xs"
+                            >
+                              {refundingId === siparis.id ? (
+                                <>
+                                  <RefreshCw size={13} className="animate-spin" />
+                                  <span>PayTR İade İşleniyor...</span>
+                                </>
+                              ) : (
+                                <span>PayTR&apos;den Karta İade Et</span>
+                              )}
+                            </button>
+                            <p className="text-[10px] text-amber-800/80 font-body leading-snug">
+                              Onayladığınızda tutar PayTR API üzerinden doğrudan müşterinin kartına iade edilir ve bilgi maili gönderilir.
+                            </p>
+                          </div>
+                        )}
 
                         {getDekontUrl(siparis) && (
                           <div className="bg-green-500/10 border border-green-500/20 p-4 space-y-3">

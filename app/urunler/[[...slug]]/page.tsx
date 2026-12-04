@@ -122,6 +122,7 @@ const getMainDiscoverCurated = unstable_cache(
               sescim_stok_durumu: pr.sescim_stok_durumu,
               fiyat_sorunuz: isQuoteOnlyProduct({ marka: p.marka, ad: p.ad, fiyat_sorunuz: pr.fiyat_sorunuz, fiyat_acik: pr.fiyat_acik }),
               fiyat_acik: pr.fiyat_acik ?? false,
+              has_variants: pr.has_variants ?? false,
             }
           }
           return { ...p, sescim_aktif: true, fiyat_sorunuz: isQuoteOnlyProduct({ marka: p.marka, fiyat_sorunuz: false }) }
@@ -278,6 +279,7 @@ const getCachedCategoryProducts = unstable_cache(
             sescim_stok_durumu: pricing.sescim_stok_durumu,
             fiyat_sorunuz: isQuoteOnlyProduct({ marka: p.marka, ad: p.ad, fiyat_sorunuz: pricing.fiyat_sorunuz, fiyat_acik: pricing.fiyat_acik }),
             fiyat_acik: pricing.fiyat_acik ?? false,
+            has_variants: pricing.has_variants ?? false,
           }
         }
         return {

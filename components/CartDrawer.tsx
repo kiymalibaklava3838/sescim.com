@@ -1,7 +1,7 @@
 'use client'
 
 import { useCartStore } from '@/store/useCartStore'
-import { getCart, removeFromCart, updateQty, getCartTotal, type CartItem } from '@/lib/cart'
+import { getCart, removeFromCart, updateQty, getCartTotal, getCartItemKey, type CartItem } from '@/lib/cart'
 import { X, Trash2, ShoppingBag, Plus, Minus, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -120,12 +120,17 @@ export default function CartDrawer() {
               ) : (
                 <div className="space-y-3">
                   {items.map((item) => {
+                    const itemKey = getCartItemKey(item)
+                    const priceDiff = Number(item.varyant_fiyat_farki) || 0
+                    const unitBase = item.indirimli_fiyat ? item.indirimli_fiyat : item.fiyat
+                    const unitFinal = unitBase + priceDiff
+                    const unitOrig = item.fiyat + priceDiff
                     const atMaxStock =
                       typeof item.stok_adedi === 'number' &&
                       item.stok_adedi > 0 &&
                       item.adet >= item.stok_adedi
                     return (
-                    <div key={item.id} className="flex gap-3 bg-white p-3 sm:p-3.5 rounded-xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-colors">
+                    <div key={itemKey} className="flex gap-3 bg-white p-3 sm:p-3.5 rounded-xl border border-slate-200/80 shadow-xs hover:border-slate-300 transition-colors">
                       <Link
                         href={`/urun/${item.slug || item.id}`}
                         onClick={toggleDrawer}
@@ -151,13 +156,18 @@ export default function CartDrawer() {
                           >
                             {item.ad}
                           </Link>
+                          {item.varyant_etiket && (
+                            <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-700 leading-tight">
+                              {item.varyant_etiket}
+                            </div>
+                          )}
                           <div className="flex items-baseline gap-2 mt-1">
                             <span className="font-display font-black text-xs sm:text-sm text-brand-red">
-                              {Math.ceil(item.indirimli_fiyat ? item.indirimli_fiyat : item.fiyat).toLocaleString('tr-TR')} ₺
+                              {Math.ceil(unitFinal).toLocaleString('tr-TR')} ₺
                             </span>
                             {item.indirimli_fiyat && item.indirimli_fiyat < item.fiyat && (
                               <span className="text-[11px] text-slate-400 line-through">
-                                {Math.ceil(item.fiyat).toLocaleString('tr-TR')} ₺
+                                {Math.ceil(unitOrig).toLocaleString('tr-TR')} ₺
                               </span>
                             )}
                           </div>
@@ -167,7 +177,7 @@ export default function CartDrawer() {
                           <div className="flex items-center gap-1.5 bg-slate-100 p-0.5 sm:p-1 rounded-lg border border-slate-200">
                             <button
                               type="button"
-                              onClick={() => updateQty(item.id, item.adet - 1)}
+                              onClick={() => updateQty(itemKey, item.adet - 1)}
                               className="w-7 h-7 sm:w-6 sm:h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:text-brand-red active:scale-95 transition-all shadow-xs cursor-pointer"
                               aria-label="Adet Azalt"
                             >
@@ -178,7 +188,7 @@ export default function CartDrawer() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => updateQty(item.id, item.adet + 1)}
+                              onClick={() => updateQty(itemKey, item.adet + 1)}
                               disabled={atMaxStock}
                               title={atMaxStock ? `Stoktaki maksimum adet (${item.stok_adedi})` : 'Adet Artır'}
                               className="w-7 h-7 sm:w-6 sm:h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:text-brand-red active:scale-95 transition-all shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -190,7 +200,7 @@ export default function CartDrawer() {
 
                           {/* Silme Butonu */}
                           <button 
-                            onClick={() => removeFromCart(item.id)}
+                            onClick={() => removeFromCart(itemKey)}
                             className="p-1.5 text-slate-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors"
                             title="Ürünü Çıkar"
                             aria-label="Ürünü Sepetten Çıkar"

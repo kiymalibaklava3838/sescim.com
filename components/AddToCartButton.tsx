@@ -23,9 +23,19 @@ interface Props {
     fiyat_sorunuz?: boolean
     fiyat_acik?: boolean
   }
+  varyantSecimleri?: Record<string, string>
+  varyantEtiket?: string
+  varyantFiyatFarki?: number
+  onValidateBeforeAdd?: () => boolean
 }
 
-export default function AddToCartButton({ urun }: Props) {
+export default function AddToCartButton({
+  urun,
+  varyantSecimleri,
+  varyantEtiket,
+  varyantFiyatFarki,
+  onValidateBeforeAdd,
+}: Props) {
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
   const [stockWarn, setStockWarn] = useState<string | null>(null)
@@ -68,6 +78,9 @@ export default function AddToCartButton({ urun }: Props) {
 
   const handleAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
     setStockWarn(null)
+    if (onValidateBeforeAdd && !onValidateBeforeAdd()) {
+      return
+    }
     const pb = urun.para_birimi || 'TRY'
     const indirimPb = urun.indirimli_fiyat_doviz || pb
 
@@ -91,6 +104,9 @@ export default function AddToCartButton({ urun }: Props) {
         marka: urun.marka,
         fiyat_sorunuz: urun.fiyat_sorunuz,
         fiyat_acik: urun.fiyat_acik,
+        varyant_secimleri: varyantSecimleri && Object.keys(varyantSecimleri).length > 0 ? varyantSecimleri : undefined,
+        varyant_etiket: varyantEtiket || undefined,
+        varyant_fiyat_farki: varyantFiyatFarki && varyantFiyatFarki > 0 ? varyantFiyatFarki : undefined,
       },
       qty
     )

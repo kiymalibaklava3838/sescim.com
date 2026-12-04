@@ -31,6 +31,7 @@ interface Props {
     marka?: string | null
     fiyat_sorunuz?: boolean
     fiyat_acik?: boolean
+    has_variants?: boolean
   }
 }
 
@@ -39,6 +40,12 @@ export default function MobileStickyAddToCart({ product }: Props) {
   const [cartCount, setCartCount] = useState(0)
   const [kur, setKur] = useState<KurData>(DEFAULT_KUR)
   const [showTaksit, setShowTaksit] = useState(false)
+  const [variantState, setVariantState] = useState<{
+    selections: Record<string, string>
+    valid: boolean
+    label: string
+    priceDiffTL: number
+  }>({ selections: {}, valid: !product.has_variants, label: '', priceDiffTL: 0 })
   const { toggleDrawer } = useCartStore()
 
   useEffect(() => {
@@ -46,8 +53,23 @@ export default function MobileStickyAddToCart({ product }: Props) {
     const updateCount = () => setCartCount(getCartCount())
     updateCount()
     window.addEventListener('cart-updated', updateCount)
-    return () => window.removeEventListener('cart-updated', updateCount)
-  }, [])
+    const onVariantChange = (e: Event) => {
+      const d = (e as CustomEvent).detail
+      if (d?.productId === product.id) {
+        setVariantState({
+          selections: d.selections || {},
+          valid: Boolean(d.valid),
+          label: d.label || '',
+          priceDiffTL: Number(d.priceDiffTL) || 0,
+        })
+      }
+    }
+    window.addEventListener('product-variant-changed', onVariantChange)
+    return () => {
+      window.removeEventListener('cart-updated', updateCount)
+      window.removeEventListener('product-variant-changed', onVariantChange)
+    }
+  }, [product.id])
 
   const isFiyatSorunuz = isQuoteOnlyProduct({
     marka: (product as any).marka,
@@ -65,7 +87,7 @@ export default function MobileStickyAddToCart({ product }: Props) {
   const indirimliPriceTL = rawIndirimli ? dovizToTL(rawIndirimli, indirimPB, kur) : null
   const hasDiscount = indirimliPriceTL !== null && indirimliPriceTL > 0 && basePriceTL > 0 && indirimliPriceTL < basePriceTL
 
-  const priceTL = hasDiscount ? indirimliPriceTL : basePriceTL
+  const priceTL = (hasDiscount ? indirimliPriceTL : basePriceTL) + (variantState.priceDiffTL || 0)
 
   const stockInfo = resolveStock({
     stok_durumu: product.stok_durumu,
@@ -78,6 +100,13 @@ export default function MobileStickyAddToCart({ product }: Props) {
 
   const handleAdd = () => {
     if (isTukendi || isFiyatSorunuz) return
+
+    if (product.has_variants && !variantState.valid) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('product-variant-prompt', { detail: { productId: product.id } }))
+      }
+      return
+    }
 
     const res = addToCart({
       id: product.id,
@@ -95,6 +124,9 @@ export default function MobileStickyAddToCart({ product }: Props) {
       marka: product.marka,
       fiyat_sorunuz: isFiyatSorunuz,
       fiyat_acik: product.fiyat_acik,
+      varyant_secimleri: product.has_variants ? variantState.selections : undefined,
+      varyant_etiket: product.has_variants && variantState.label ? variantState.label : undefined,
+      varyant_fiyat_farki: product.has_variants && variantState.priceDiffTL > 0 ? variantState.priceDiffTL : undefined,
     })
 
     if (res.ok) {
@@ -207,6 +239,8 @@ export default function MobileStickyAddToCart({ product }: Props) {
                   </>
                 ) : isTukendi ? (
                   <span>Tükendi</span>
+                ) : product.has_variants && !variantState.valid ? (
+                  <span>Seçenek Seç</span>
                 ) : (
                   <>
                     <ShoppingCart size={16} />

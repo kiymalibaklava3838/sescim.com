@@ -112,6 +112,8 @@ export default async function OutletPage() {
         sescim_stok: pricing?.sescim_stok ?? null,
         sescim_stok_durumu: pricing?.sescim_stok_durumu ?? null,
         fiyat_sorunuz: pricing?.fiyat_sorunuz ?? false,
+        fiyat_acik: pricing?.fiyat_acik ?? false,
+        has_variants: pricing?.has_variants ?? false,
       }
     }).filter(p => p.sescim_aktif !== false)
   }

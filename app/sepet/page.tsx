@@ -9,6 +9,7 @@ import {
   updateQty,
   removeFromCart,
   clearCart,
+  getCartItemKey,
   type CartItem,
 } from '@/lib/cart'
 import { dovizToTL, DEFAULT_KUR, type KurData } from '@/lib/kur'
@@ -247,30 +248,32 @@ export default function SepetPage() {
   const livePrice = (i: CartItem): number => {
     const pb = i.para_birimi || 'TRY'
     const indirimPB = (i as any).indirimli_fiyat_pb || (i.indirimli_fiyat_doviz ? pb : 'TRY')
+    const priceDiff = Number(i.varyant_fiyat_farki) || 0
 
     // 1. İndirimli fiyat varsa (Flaş indirim, outlet veya genel indirim):
     if (i.indirimli_fiyat !== null && i.indirimli_fiyat !== undefined && Number(i.indirimli_fiyat) > 0) {
       if (indirimPB === 'USD' || indirimPB === 'EUR') {
         const dovizVal = i.indirimli_fiyat_doviz ?? i.indirimli_fiyat
-        return dovizToTL(Number(dovizVal), indirimPB, kur)
+        return dovizToTL(Number(dovizVal), indirimPB, kur) + priceDiff
       }
-      return Math.ceil(Number(i.indirimli_fiyat))
+      return Math.ceil(Number(i.indirimli_fiyat)) + priceDiff
     }
 
     // 2. Normal liste fiyatı:
     if (i.fiyat_doviz && (pb === 'USD' || pb === 'EUR')) {
-      return dovizToTL(Number(i.fiyat_doviz), pb, kur)
+      return dovizToTL(Number(i.fiyat_doviz), pb, kur) + priceDiff
     }
 
-    return Math.ceil(Number(i.fiyat || 0))
+    return Math.ceil(Number(i.fiyat || 0)) + priceDiff
   }
 
   const liveOriginalPrice = (i: CartItem): number => {
     const pb = i.para_birimi || 'TRY'
+    const priceDiff = Number(i.varyant_fiyat_farki) || 0
     if (i.fiyat_doviz && (pb === 'USD' || pb === 'EUR')) {
-      return dovizToTL(Number(i.fiyat_doviz), pb, kur)
+      return dovizToTL(Number(i.fiyat_doviz), pb, kur) + priceDiff
     }
-    return Math.ceil(Number(i.fiyat || 0))
+    return Math.ceil(Number(i.fiyat || 0)) + priceDiff
   }
 
   const liveTotal = (): number => Math.ceil(items.reduce((sum, i) => sum + livePrice(i) * i.adet, 0))
@@ -454,6 +457,8 @@ export default function SepetPage() {
       adet: Math.max(1, Number(i.adet) || 1),
       fiyat: livePrice(i),
       fotograf: i.fotograf || null,
+      varyant_secimleri: i.varyant_secimleri || null,
+      varyant_etiket: i.varyant_etiket || null,
     }))
 
     setBusy(true)
@@ -573,8 +578,10 @@ export default function SepetPage() {
             {/* ÜRÜN LİSTESİ VE ÖNERİLENLER (AŞAĞI İNDİKÇE EŞ ZAMANLI TAKİP EDER) */}
             <div className="lg:col-span-2 space-y-4 lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1 custom-scrollbar">
               <h2 className="font-display font-black text-lg sm:text-xl text-slate-800 mb-2 uppercase tracking-wide">Ürünleriniz</h2>
-              {items.map((i) => (
-                <div key={i.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white border border-slate-200 p-3.5 sm:p-4 rounded-xl shadow-xs hover:border-slate-300 transition-colors">
+              {items.map((i) => {
+                const itemKey = getCartItemKey(i)
+                return (
+                <div key={itemKey} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white border border-slate-200 p-3.5 sm:p-4 rounded-xl shadow-xs hover:border-slate-300 transition-colors">
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
                     <div className="relative w-16 h-16 sm:w-20 sm:h-20 bg-slate-50 rounded-lg flex-shrink-0 overflow-hidden border border-slate-100">
                       <SafeProductImage
@@ -589,10 +596,15 @@ export default function SepetPage() {
                       />
                     </div>
                     <div className="flex-1 min-w-0 text-left">
-                      <Link href={`/urun/${i.id}`} className="font-display font-bold text-slate-800 text-xs sm:text-sm hover:text-brand-red transition-colors uppercase tracking-wide line-clamp-2 sm:truncate block">
+                      <Link href={`/urun/${i.slug || i.id}`} className="font-display font-bold text-slate-800 text-xs sm:text-sm hover:text-brand-red transition-colors uppercase tracking-wide line-clamp-2 sm:truncate block">
                         {i.ad}
                       </Link>
                       <div className="font-body text-slate-400 text-[11px] sm:text-xs mt-0.5 truncate">{i.kategori}</div>
+                      {i.varyant_etiket && (
+                        <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
+                          {i.varyant_etiket}
+                        </div>
+                      )}
                       {isQuoteOnlyProduct({ marka: i.marka, ad: i.ad, fiyat_sorunuz: i.fiyat_sorunuz, fiyat_acik: i.fiyat_acik }) ? (
                         <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 mt-1">
                           Özel Teklif Ürünü (Doğrudan Satılamaz)
@@ -626,7 +638,7 @@ export default function SepetPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 sm:gap-2.5 bg-slate-50 p-1 rounded-lg border border-slate-200">
-                      <button type="button" className="w-8 h-8 flex items-center justify-center bg-white border border-slate-200 rounded-lg text-slate-700 hover:text-brand-red active:scale-95 transition-all shadow-xs cursor-pointer" onClick={() => { updateQty(i.id, i.adet - 1); refreshCart() }} aria-label="Azalt"><Minus size={13} /></button>
+                      <button type="button" className="w-8 h-8 flex items-center justify-center bg-white border border-slate-200 rounded-lg text-slate-700 hover:text-brand-red active:scale-95 transition-all shadow-xs cursor-pointer" onClick={() => { updateQty(itemKey, i.adet - 1); refreshCart() }} aria-label="Azalt"><Minus size={13} /></button>
                       <span className="w-6 text-center font-display font-bold text-xs sm:text-sm text-slate-800">{i.adet}</span>
                       <button
                         type="button"
@@ -637,17 +649,17 @@ export default function SepetPage() {
                             : 'Artır'
                         }
                         className="w-8 h-8 flex items-center justify-center bg-white border border-slate-200 rounded-lg text-slate-700 hover:text-brand-red active:scale-95 transition-all shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        onClick={() => { updateQty(i.id, i.adet + 1); refreshCart() }}
+                        onClick={() => { updateQty(itemKey, i.adet + 1); refreshCart() }}
                         aria-label="Artır"
                       >
                         <Plus size={13} />
                       </button>
                       <div className="w-px h-5 bg-slate-200 mx-0.5" />
-                      <button type="button" className="text-slate-400 hover:text-red-500 p-1.5 transition-colors cursor-pointer" title="Ürünü Sil" onClick={() => { removeFromCart(i.id); refreshCart() }} aria-label="Sil"><Trash2 size={15} /></button>
+                      <button type="button" className="text-slate-400 hover:text-red-500 p-1.5 transition-colors cursor-pointer" title="Ürünü Sil" onClick={() => { removeFromCart(itemKey); refreshCart() }} aria-label="Sil"><Trash2 size={15} /></button>
                     </div>
                   </div>
                 </div>
-              ))}
+              )})}
 
               {/* Tamamlayıcı Aksesuar Önerisi (Cross-Sell) */}
               <CartCrossSell items={items} isDrawer={false} onAdded={refreshCart} />

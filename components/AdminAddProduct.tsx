@@ -27,6 +27,8 @@ import {
 import { PARA_BIRIMLERI } from '@/lib/kur'
 import { compressImage, formatFileSize } from './ImageCompressor'
 import { NEW_KATEGORI_HIYERARSI, type CategoryNode } from '@/lib/categories'
+import AdminVariantEditor from './AdminVariantEditor'
+import type { VariantGroup } from '@/lib/product-variants'
 
 interface FileEntry {
   file: File
@@ -78,6 +80,9 @@ export default function AdminAddProduct({ onAdded, initialData }: Props) {
 
   // 5. Vitrin & Öne Çıkarma
   const [isFeatured, setIsFeatured] = useState(false)
+
+  // 5b. Ürün Seçenekleri / Varyantlar
+  const [varyantlar, setVaryantlar] = useState<VariantGroup[]>([])
 
   // 6. Görseller & Dosya Yönetimi
   const [entries, setEntries] = useState<FileEntry[]>([])
@@ -440,6 +445,31 @@ export default function AdminAddProduct({ onAdded, initialData }: Props) {
         } catch (e) {
           console.error('Failed to save sescim pricing in AdminAddProduct:', e)
         }
+
+        // 2b. Ürün seçenekleri / varyantları tanımlandıysa kaydet
+        if (varyantlar.length > 0) {
+          try {
+            const { data: { session } } = await supabase.auth.getSession()
+            const vHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
+            if (session?.access_token) vHeaders['Authorization'] = `Bearer ${session.access_token}`
+            const vRes = await fetch('/api/admin/urun-varyant', {
+              method: 'POST',
+              headers: vHeaders,
+              body: JSON.stringify({
+                urun_id: targetUrunId,
+                slug: existingUrun?.slug || targetUrunId,
+                varyantlar,
+              }),
+            })
+            if (!vRes.ok) {
+              const vErr = await vRes.json().catch(() => ({}))
+              setError(`Ürün eklendi ancak seçenekler kaydedilemedi: ${vErr.error || 'Sunucu hatası'}. Ürünü düzenleyerek seçenekleri tekrar kaydedebilirsiniz.`)
+            }
+          } catch (vErr) {
+            console.error('Failed to save variants in AdminAddProduct:', vErr)
+            setError('Ürün eklendi ancak seçenekler kaydedilirken bağlantı hatası oluştu. Ürünü düzenleyerek seçenekleri tekrar kaydedebilirsiniz.')
+          }
+        }
       }
 
       // 3. Taslak Varsa Temizle
@@ -478,6 +508,7 @@ export default function AdminAddProduct({ onAdded, initialData }: Props) {
       setKritikStok('5')
       setEntries([])
       setSuggestedImages([])
+      setVaryantlar([])
 
       if (isModalOpen) {
         setIsModalOpen(false)
@@ -1118,6 +1149,9 @@ export default function AdminAddProduct({ onAdded, initialData }: Props) {
           </label>
         </div>
       </div>
+
+      {/* ── ÜRÜN SEÇENEKLERİ / VARYANTLAR ──────────────────────── */}
+      <AdminVariantEditor value={varyantlar} onChange={setVaryantlar} />
 
       {/* ── HATA / BAŞARI BİLDİRİMLERİ ───────────────────────────── */}
       {error && (

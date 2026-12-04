@@ -17,6 +17,7 @@ interface Props {
     stok_durumu?: string | null
     stok_adedi?: number | null
     marka?: string | null
+    has_variants?: boolean
   }
 }
 
@@ -45,6 +46,7 @@ export default function ProductFavoriteButton({ product }: Props) {
       stok_durumu: product.stok_durumu || undefined,
       stok_adedi: product.stok_adedi ?? null,
       marka: product.marka ?? null,
+      has_variants: product.has_variants,
     }
 
     const added = toggleFavorite(savedItem)

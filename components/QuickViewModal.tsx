@@ -33,6 +33,7 @@ export interface QuickViewProduct {
   kullanim_alani?: string | null
   fiyat_sorunuz?: boolean
   fiyat_acik?: boolean
+  has_variants?: boolean
 }
 
 export default function QuickViewModal() {
@@ -150,6 +151,7 @@ export default function QuickViewModal() {
     fotograf: photos[0] || null,
     fotograflar: photos,
     indirimli_fiyat: product.sescim_indirimli_fiyat ?? null,
+    has_variants: product.has_variants,
   })
 
   return (
@@ -285,6 +287,15 @@ export default function QuickViewModal() {
                 >
                   WhatsApp ile Fiyat Teklifi Al
                 </a>
+              ) : product.has_variants && !isOutOfStock ? (
+                <Link
+                  href={`/urun/${product.slug || product.id}`}
+                  onClick={() => setProduct(null)}
+                  className="flex-1 h-12 px-5 font-display font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 rounded-md shadow bg-slate-900 hover:bg-brand-red text-white transition-all"
+                >
+                  <span>Seçenek Belirle & Satın Al</span>
+                  <ArrowRight size={15} />
+                </Link>
               ) : (
                 <>
                   {!isOutOfStock && (

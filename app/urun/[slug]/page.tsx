@@ -8,7 +8,9 @@ import Image from 'next/image'
 import ProductImageGallery from '@/components/ProductImageGallery'
 import ShareButtons from '@/components/ShareButtons'
 import AddToCartButton from '@/components/AddToCartButton'
+import ProductPurchasePanel from '@/components/ProductPurchasePanel'
 import ProductFavoriteButton from '@/components/ProductFavoriteButton'
+import { getProductVariants } from '@/lib/product-variants'
 import UrunFiyatGosterge from '@/components/UrunFiyatGosterge'
 import type { Metadata } from 'next'
 import { getSiteUrl } from '@/lib/site-url'
@@ -93,14 +95,17 @@ export default async function UrunDetayPage({ params }: Props) {
     redirect(`/urun/${product.slug}`)
   }
 
-  const related = await getRelatedProducts(product.kategori, product.id)
-  const crossSellData = await getCrossSellProducts(
-    product.id,
-    product.ad,
-    product.kategori || '',
-    product.alt_kategori || '',
-    (product as any).urun_tipi || ''
-  )
+  const [related, crossSellData, productVariants] = await Promise.all([
+    getRelatedProducts(product.kategori, product.id),
+    getCrossSellProducts(
+      product.id,
+      product.ad,
+      product.kategori || '',
+      product.alt_kategori || '',
+      (product as any).urun_tipi || ''
+    ),
+    getProductVariants(product.id).catch(() => []),
+  ])
 
   const stockInfo = resolveStock({
     stok_durumu: product.stok_durumu,
@@ -551,42 +556,37 @@ export default async function UrunDetayPage({ params }: Props) {
                   </div>
                 </div>
               ) : (rawBasePrice && stockInfo.canOrder) ? (
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                  <div className="sm:col-span-3">
-                    <AddToCartButton urun={{
-                      id: product.id,
-                      slug: product.slug,
-                      ad: product.ad,
-                      kategori: product.kategori,
-                      fotograflar: product.fotograflar || [],
-                      fiyat: rawBasePrice,
-                      indirimli_fiyat: hasDiscount ? rawDiscountPrice : null,
-                      indirimli_fiyat_doviz: hasDiscount ? indirimPB : null,
-                      para_birimi: pb,
-                      stok_adedi: stockInfo.adet,
-                      marka: product.marka,
-                      fiyat_sorunuz: isFiyatSorunuz,
-                      fiyat_acik: isFiyatAcik,
-                    }} />
-                  </div>
-                  <div className="sm:col-span-1">
-                    <ProductFavoriteButton
-                      product={{
-                        id: product.id,
-                        slug: product.slug,
-                        ad: product.ad,
-                        kategori: product.kategori,
-                        fiyat: rawBasePrice,
-                        para_birimi: pb,
-                        fotograflar: product.fotograflar || [],
-                        indirimli_fiyat: hasDiscount ? rawDiscountPrice : null,
-                        stok_durumu: stockInfo.durum,
-                        stok_adedi: stockInfo.adet,
-                        marka: product.marka,
-                      }}
-                    />
-                  </div>
-                </div>
+                <ProductPurchasePanel
+                  varyantlar={productVariants}
+                  urun={{
+                    id: product.id,
+                    slug: product.slug,
+                    ad: product.ad,
+                    kategori: product.kategori,
+                    fotograflar: product.fotograflar || [],
+                    fiyat: rawBasePrice,
+                    indirimli_fiyat: hasDiscount ? rawDiscountPrice : null,
+                    indirimli_fiyat_doviz: hasDiscount ? indirimPB : null,
+                    para_birimi: pb,
+                    stok_adedi: stockInfo.adet,
+                    marka: product.marka,
+                    fiyat_sorunuz: isFiyatSorunuz,
+                    fiyat_acik: isFiyatAcik,
+                  }}
+                  favoriteProduct={{
+                    id: product.id,
+                    slug: product.slug,
+                    ad: product.ad,
+                    kategori: product.kategori,
+                    fiyat: rawBasePrice,
+                    para_birimi: pb,
+                    fotograflar: product.fotograflar || [],
+                    indirimli_fiyat: hasDiscount ? rawDiscountPrice : null,
+                    stok_durumu: stockInfo.durum,
+                    stok_adedi: stockInfo.adet,
+                    marka: product.marka,
+                  }}
+                />
               ) : stockInfo.isTukendi ? (
                 <div className="space-y-3">
                   <div className="font-display font-bold text-sm uppercase text-center text-slate-500 tracking-widest py-3 border border-slate-200 bg-white rounded-xl">
@@ -662,7 +662,7 @@ export default async function UrunDetayPage({ params }: Props) {
         {/* Sıkça Birlikte Alınanlar — Akıllı Bundle Motoru */}
         {crossSellData && crossSellData.length > 0 && (
           <SmartBundleBuilder
-            mainProduct={product as any}
+            mainProduct={{ ...product, has_variants: productVariants.length > 0 } as any}
             accessories={crossSellData as any}
             kur={kur}
           />
@@ -700,6 +700,7 @@ export default async function UrunDetayPage({ params }: Props) {
         sescim_fiyat: rawBasePrice,
         sescim_indirimli_fiyat: hasDiscount ? rawDiscountPrice : null,
         sescim_indirimli_fiyat_pb: indirimPB,
+        has_variants: productVariants.length > 0,
       } as any} />
     </div>
   )

@@ -154,6 +154,7 @@ export default async function FirsatlarPage() {
         sescim_stok_durumu: pricing?.sescim_stok_durumu ?? null,
         fiyat_sorunuz: pricing?.fiyat_sorunuz ?? false,
         fiyat_acik: pricing?.fiyat_acik ?? false,
+        has_variants: pricing?.has_variants ?? false,
       }
     }).filter(p => p.sescim_aktif !== false && !excludedOzelUrunIds.has(p.id) && p.flas_kampanya?.kampanya_tipi !== 'ozel')
   }

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import SafeProductImage from './SafeProductImage'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, GitCompare, Heart, Package, Search, ShoppingCart, Check, Eye, MessageSquareText } from 'lucide-react'
+import { ArrowRight, GitCompare, Heart, Package, Search, ShoppingCart, Check, Eye, MessageSquareText, SlidersHorizontal } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { dovizToTL, formatFiyat, DEFAULT_KUR, type KurData } from '@/lib/kur'
 import { addToCart } from '@/lib/cart'
@@ -47,6 +47,7 @@ interface Product {
   sescim_aktif?: boolean
   fiyat_sorunuz?: boolean
   fiyat_acik?: boolean
+  has_variants?: boolean
   sescim_stok?: number | null
   sescim_stok_durumu?: string | null
   created_at?: string | null
@@ -208,6 +209,7 @@ export const ProductCard = memo(function ProductCard({ product, isBayi, kur, sho
     fotograflar: product.fotograflar || [],
     indirimli_fiyat: hasDiscount ? indirimliFiyatTL : null,
     fiyat_sorunuz: isFiyatSorunuz,
+    has_variants: product.has_variants,
   })
 
   // Sepete ekleme handler
@@ -424,6 +426,14 @@ export const ProductCard = memo(function ProductCard({ product, isBayi, kur, sho
               <MessageSquareText size={14} />
               <span>Fiyat Teklifi Al</span>
             </Link>
+          ) : product.has_variants && stockInfo.canOrder ? (
+            <Link
+              href={`/urun/${product.slug || product.id}`}
+              className="w-full h-10 rounded-lg flex items-center justify-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider bg-slate-900 hover:bg-brand-red text-white transition-all shadow-xs"
+            >
+              <SlidersHorizontal size={13} />
+              <span>Seçenek Seç</span>
+            </Link>
           ) : (
             <motion.button
               whileTap={{ scale: 0.96 }}
@@ -487,6 +497,15 @@ export const ProductCard = memo(function ProductCard({ product, isBayi, kur, sho
             >
               <MessageSquareText size={12} />
               <span>Teklif</span>
+            </Link>
+          ) : product.has_variants && stockInfo.canOrder ? (
+            <Link
+              href={`/urun/${product.slug || product.id}`}
+              className="flex items-center justify-center gap-1 text-[11px] font-display font-bold uppercase tracking-wider px-2 py-1.5 border border-slate-900 bg-slate-900 text-white hover:bg-brand-red hover:border-brand-red transition-all"
+              title="Ürün Seçeneklerini Belirle"
+            >
+              <SlidersHorizontal size={11} />
+              <span>Seçenek</span>
             </Link>
           ) : (
             <motion.button

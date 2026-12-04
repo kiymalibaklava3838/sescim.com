@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import SafeProductImage from './SafeProductImage'
 import Link from 'next/link'
 import { Plus, Check, ShoppingBag, Sparkles } from 'lucide-react'
@@ -22,6 +22,7 @@ export interface BundleProduct {
   sescim_indirimli_fiyat_pb?: string | null
   marka?: string | null
   fiyat_sorunuz?: boolean | null
+  has_variants?: boolean
 }
 
 interface Props {
@@ -38,9 +39,10 @@ export default function SmartBundleBuilder({ mainProduct, accessories, kur }: Pr
     fiyat_sorunuz: mainProduct.fiyat_sorunuz,
   })
 
-  // 2. Tamamlayıcı aksesuarlar arasından distribütör engelli olanları ayıkla
+  // 2. Tamamlayıcı aksesuarlar arasından distribütör engelli veya seçenek gerektirenleri ayıkla
   const safeAccessories = (accessories || []).filter(
     (a) =>
+      !a.has_variants &&
       !isQuoteOnlyProduct({
         marka: a.marka,
         ad: a.ad,
@@ -55,8 +57,31 @@ export default function SmartBundleBuilder({ mainProduct, accessories, kur }: Pr
   )
   const [added, setAdded] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [variantState, setVariantState] = useState<{
+    selections: Record<string, string>
+    valid: boolean
+    label: string
+    priceDiffTL: number
+  }>({ selections: {}, valid: !mainProduct.has_variants, label: '', priceDiffTL: 0 })
 
-  if (!bundleAccessories || bundleAccessories.length === 0) {
+  useEffect(() => {
+    if (!mainProduct.has_variants || typeof window === 'undefined') return
+    const onVariantChange = (e: Event) => {
+      const d = (e as CustomEvent).detail
+      if (d?.productId === mainProduct.id) {
+        setVariantState({
+          selections: d.selections || {},
+          valid: Boolean(d.valid),
+          label: d.label || '',
+          priceDiffTL: Number(d.priceDiffTL) || 0,
+        })
+      }
+    }
+    window.addEventListener('product-variant-changed', onVariantChange)
+    return () => window.removeEventListener('product-variant-changed', onVariantChange)
+  }, [mainProduct.id, mainProduct.has_variants])
+
+  if (isMainQuoteOnly || !bundleAccessories || bundleAccessories.length === 0) {
     return null
   }
 
@@ -72,7 +97,7 @@ export default function SmartBundleBuilder({ mainProduct, accessories, kur }: Pr
   const mainImage = mainProduct.fotograflar?.[0] || '/logo.png'
 
   const selectedAccessories = bundleAccessories.filter((a) => selectedIds.includes(a.id))
-  const totalPrice = mainTL + selectedAccessories.reduce((sum, a) => sum + getProductTLPrice(a), 0)
+  const totalPrice = mainTL + (variantState.priceDiffTL || 0) + selectedAccessories.reduce((sum, a) => sum + getProductTLPrice(a), 0)
 
   const toggleAccessory = (id: string) => {
     setSelectedIds((prev) =>
@@ -81,11 +106,19 @@ export default function SmartBundleBuilder({ mainProduct, accessories, kur }: Pr
   }
 
   const handleAddBundleToCart = () => {
+    if (mainProduct.has_variants && !variantState.valid) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('product-variant-prompt', { detail: { productId: mainProduct.id } }))
+      }
+      return
+    }
+
     setAdding(true)
 
     const itemsToAdd = [
       {
         id: mainProduct.id,
+        slug: mainProduct.slug,
         ad: mainProduct.ad,
         kategori: mainProduct.kategori,
         fotograf: mainImage,
@@ -96,6 +129,9 @@ export default function SmartBundleBuilder({ mainProduct, accessories, kur }: Pr
         adet: 1,
         marka: mainProduct.marka || undefined,
         fiyat_sorunuz: mainProduct.fiyat_sorunuz || undefined,
+        varyant_secimleri: mainProduct.has_variants ? variantState.selections : undefined,
+        varyant_etiket: mainProduct.has_variants && variantState.label ? variantState.label : undefined,
+        varyant_fiyat_farki: mainProduct.has_variants && variantState.priceDiffTL > 0 ? variantState.priceDiffTL : undefined,
       },
       ...selectedAccessories.map((acc) => {
         const accTL = getProductTLPrice(acc)

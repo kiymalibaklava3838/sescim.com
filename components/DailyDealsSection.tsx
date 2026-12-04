@@ -136,6 +136,7 @@ export default async function DailyDealsSection() {
       sescim_stok_durumu: pricing?.sescim_stok_durumu ?? null,
       fiyat_sorunuz: pricing?.fiyat_sorunuz ?? false,
       fiyat_acik: pricing?.fiyat_acik ?? false,
+      has_variants: pricing?.has_variants ?? false,
     }
   }).filter(p => {
     if (p.sescim_aktif === false || p.fiyat_sorunuz) return false

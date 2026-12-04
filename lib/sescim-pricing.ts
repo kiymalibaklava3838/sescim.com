@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from './supabase-server'
 import { getFlashCampaignMetaMap, normalizeFlashMeta, type FlashCampaignMeta } from './flash-campaign'
 import { getPriceOverrideSet } from './price-overrides'
+import { getProductVariantsMap } from './product-variants'
 
 export interface SescimPricing {
   urun_id: string
@@ -16,6 +17,7 @@ export interface SescimPricing {
   is_firsat?: boolean
   fiyat_sorunuz?: boolean
   fiyat_acik?: boolean
+  has_variants?: boolean
   sescim_stok?: number | null
   sescim_stok_durumu?: string | null
   updated_at?: string
@@ -30,9 +32,10 @@ export async function getSescimPricingMap(urunIds: string[]): Promise<Map<string
 
   try {
     const nowIso = new Date().toISOString()
-    const [flashMetaMap, priceOverrideSet] = await Promise.all([
+    const [flashMetaMap, priceOverrideSet, variantsMap] = await Promise.all([
       getFlashCampaignMetaMap(),
       getPriceOverrideSet(),
+      getProductVariantsMap(),
     ])
     // URL uzunluğu ve header taşmasını önlemek için 50'şerli parçalarla çek
     const BATCH_SIZE = 50
@@ -70,8 +73,9 @@ export async function getSescimPricingMap(urunIds: string[]): Promise<Map<string
         const flas = flasMap.get(id)
         const outlet = outletMap.get(id)
         const hasPriceOverride = priceOverrideSet.has(id)
+        const hasVariants = Array.isArray(variantsMap[id]) && variantsMap[id].length > 0
 
-        if (!sf && !flas && !outlet && !hasPriceOverride) continue
+        if (!sf && !flas && !outlet && !hasPriceOverride && !hasVariants) continue
 
         let indirimliFiyat: number | null = null
         let indirimliPB: string | null = null
@@ -111,6 +115,7 @@ export async function getSescimPricingMap(urunIds: string[]): Promise<Map<string
           is_firsat: isFirsat,
           fiyat_sorunuz: !!sf?.fiyat_sorunuz,
           fiyat_acik: hasPriceOverride,
+          has_variants: hasVariants,
           sescim_stok: outlet ? (outlet.stok_adedi ?? 1) : (sf?.sescim_stok !== null && sf?.sescim_stok !== undefined ? Number(sf.sescim_stok) : null),
           sescim_stok_durumu: sf?.sescim_stok_durumu || null,
         })
@@ -129,7 +134,7 @@ export async function getSescimPricing(urunId: string): Promise<SescimPricing | 
 
   try {
     const nowIso = new Date().toISOString()
-    const [sfRes, flasRes, outletRes, flashMetaMap, priceOverrideSet] = await Promise.all([
+    const [sfRes, flasRes, outletRes, flashMetaMap, priceOverrideSet, variantsMap] = await Promise.all([
       supabase
         .from('sescim_fiyatlar')
         .select('urun_id, sescim_fiyat, sescim_indirimli_fiyat, sescim_aktif, is_outlet, outlet_durum, is_firsat, fiyat_sorunuz, sescim_stok, sescim_stok_durumu, updated_at')
@@ -154,14 +159,16 @@ export async function getSescimPricing(urunId: string): Promise<SescimPricing | 
         .maybeSingle(),
       getFlashCampaignMetaMap(),
       getPriceOverrideSet(),
+      getProductVariantsMap(),
     ])
 
     const sf = sfRes.data
     const flas = flasRes.data
     const outlet = outletRes.data
     const hasPriceOverride = priceOverrideSet.has(urunId)
+    const hasVariants = Array.isArray(variantsMap[urunId]) && variantsMap[urunId].length > 0
 
-    if (!sf && !flas && !outlet && !hasPriceOverride) return null
+    if (!sf && !flas && !outlet && !hasPriceOverride && !hasVariants) return null
 
     let indirimliFiyat: number | null = null
     let indirimliPB: string | null = null
@@ -201,6 +208,7 @@ export async function getSescimPricing(urunId: string): Promise<SescimPricing | 
       is_firsat: isFirsat,
       fiyat_sorunuz: !!sf?.fiyat_sorunuz,
       fiyat_acik: hasPriceOverride,
+      has_variants: hasVariants,
       sescim_stok: outlet ? (outlet.stok_adedi ?? 1) : (sf?.sescim_stok !== null && sf?.sescim_stok !== undefined ? Number(sf.sescim_stok) : null),
       sescim_stok_durumu: sf?.sescim_stok_durumu || null,
       updated_at: sf?.updated_at

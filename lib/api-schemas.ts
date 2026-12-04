@@ -6,6 +6,8 @@ export const siparisUrunSchema = z.object({
   adet: z.number().int().min(1).max(999),
   fiyat: z.number().min(0).max(100_000_000),
   fotograf: z.string().max(5000).optional().nullable(),
+  varyant_secimleri: z.record(z.string(), z.string()).optional().nullable(),
+  varyant_etiket: z.string().max(300).optional().nullable(),
 })
 
 export const siparisOlusturSchema = z.object({

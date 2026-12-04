@@ -83,6 +83,7 @@ export default async function AramaPage({
             sescim_stok_durumu: pricing?.sescim_stok_durumu ?? p.sescim_stok_durumu ?? null,
             fiyat_sorunuz: isQuoteOnlyProduct({ marka: p.marka, ad: p.ad, fiyat_sorunuz: pricing?.fiyat_sorunuz, fiyat_acik: pricing?.fiyat_acik }),
             fiyat_acik: pricing?.fiyat_acik ?? false,
+            has_variants: pricing?.has_variants ?? false,
           }
         }).filter(p => p.sescim_aktif !== false)
       } catch {

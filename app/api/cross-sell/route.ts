@@ -50,7 +50,8 @@ export async function GET(req: NextRequest) {
     const resolved = []
     for (const r of rows) {
       const sp = pricingMap.get(r.id)
-      if (sp?.aktif === false) continue
+      if (sp?.aktif === false || sp?.sescim_aktif === false) continue
+      if (sp?.has_variants === true) continue
 
       const isQuote = isQuoteOnlyProduct({
         marka: r.marka,

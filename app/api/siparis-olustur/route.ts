@@ -12,6 +12,7 @@ import { isQuoteOnlyProduct } from '@/lib/distributor-rules'
 import { getSiteUrl } from '@/lib/site-url'
 import { resolveStock, deductSescimStock } from '@/lib/product-stock'
 import { DEFAULT_KUR, getKur } from '@/lib/kur'
+import { getProductVariantsMap, validateVariantSelections } from '@/lib/product-variants'
 
 const supabaseAdmin = () =>
   createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -127,7 +128,10 @@ export async function POST(req: NextRequest) {
     // Sescim fiyat, aktif flaş indirim ve özel stok atamalarını ürünlerin gerçek UUID'leri üzerinden çek
     const allResolvedUuids = Array.from(new Set([...dbProducts.map((p: any) => p.id), ...uuidIds]))
     const { getSescimPricingMap } = await import('@/lib/sescim-pricing')
-    const sescimFiyatlarMap = await getSescimPricingMap(allResolvedUuids)
+    const [sescimFiyatlarMap, variantsMap] = await Promise.all([
+      getSescimPricingMap(allResolvedUuids),
+      getProductVariantsMap(),
+    ])
 
     // Ürünlerin gerçek fiyatlarını hesapla ve doğrulanmış sepet dizisini oluştur
     // Fiyat Hiyerarşisi:
@@ -135,6 +139,7 @@ export async function POST(req: NextRequest) {
     // 2. Öncelik: fiyat (liste satış fiyatı) - Bayi fiyatı ASLA kullanılmaz
     let serverAraToplam = 0
     const verifiedUrunler: any[] = []
+    const requestedQtyByProductId = new Map<string, number>()
 
     for (const item of urunler) {
       const dbProd = dbProducts.find((p) => p.id === item.urun_id || p.slug === item.urun_id)
@@ -157,6 +162,7 @@ export async function POST(req: NextRequest) {
       }
 
       // Stok Doğrulama: Sescim'e özel ayrılan stok varsa onu, yoksa Akdağ stoğunu kontrol et
+      // Aynı ürünün farklı varyantları sepette ayrı satırlarda olabileceğinden toplam adedi ürün bazında birleştir
       const stockInfo = resolveStock({
         stok_durumu: dbProd.stok_durumu,
         stok_adedi: dbProd.stok_adedi,
@@ -171,9 +177,12 @@ export async function POST(req: NextRequest) {
         }, { status: 400 })
       }
 
-      if (!stockInfo.isSipariseGore && stockInfo.adet !== null && item.adet > stockInfo.adet) {
+      const totalProductQty = (requestedQtyByProductId.get(dbProd.id) || 0) + item.adet
+      requestedQtyByProductId.set(dbProd.id, totalProductQty)
+
+      if (!stockInfo.isSipariseGore && stockInfo.adet !== null && totalProductQty > stockInfo.adet) {
         return NextResponse.json({
-          error: `"${dbProd.ad}" için sipariş adedi mevcut stoku (${stockInfo.adet} adet) aşıyor.`
+          error: `"${dbProd.ad}" için toplam sipariş adedi (${totalProductQty}) mevcut stoku (${stockInfo.adet} adet) aşıyor.`
         }, { status: 400 })
       }
 
@@ -201,16 +210,28 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const unitPriceTL = discountPriceTL !== null ? discountPriceTL : normalPriceTL
+      // Varyant / Seçenek Doğrulaması (Zorunlu seçim, stokta olma ve sunucu taraflı fiyat farkı)
+      const productVariants = variantsMap[dbProd.id] || []
+      const variantCheck = validateVariantSelections(productVariants, item.varyant_secimleri)
+      if (!variantCheck.ok) {
+        return NextResponse.json({
+          error: `"${dbProd.ad}": ${variantCheck.error || 'Lütfen ürün seçeneğini belirleyiniz.'}`
+        }, { status: 400 })
+      }
+
+      const unitPriceTL = (discountPriceTL !== null ? discountPriceTL : normalPriceTL) + variantCheck.priceDiffTL
       const finalUnitCurrencyPrice = discountPriceTL !== null ? Number(rawDiscount) : Number(rawNormal)
       const finalCurrency = discountPriceTL !== null ? indirimPB : pb
 
       const itemTotalTL = unitPriceTL * item.adet
       serverAraToplam += itemTotalTL
 
+      const baseAd = dbProd.ad || item.ad
+      const displayAd = variantCheck.label ? `${baseAd} [${variantCheck.label}]` : baseAd
+
       verifiedUrunler.push({
         ...item,
-        ad: dbProd.ad || item.ad,
+        ad: displayAd,
         kategori: dbProd.kategori || (item as any).kategori || null,
         alt_kategori: dbProd.alt_kategori || (item as any).alt_kategori || null,
         fiyat: unitPriceTL,

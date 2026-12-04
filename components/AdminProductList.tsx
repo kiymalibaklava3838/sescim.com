@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
 import SafeProductImage from './SafeProductImage'
 import {
@@ -42,6 +42,8 @@ import {
 } from '@/lib/categories'
 import { compressImage } from './ImageCompressor'
 import { LIGHT_PRODUCT_FIELDS } from '@/lib/product-queries'
+import AdminVariantEditor from './AdminVariantEditor'
+import type { VariantGroup } from '@/lib/product-variants'
 
 interface FileEntry {
   file: File
@@ -144,6 +146,10 @@ export default function AdminProductList({ onDeleted, refreshTrigger }: Props) {
   const [newPhotos, setNewPhotos] = useState<FileEntry[]>([])
   const [uploadError, setUploadError] = useState('')
   const [editLoading, setEditLoading] = useState(false)
+  const [editVaryantlar, setEditVaryantlar] = useState<VariantGroup[]>([])
+  const [editVaryantlarDirty, setEditVaryantlarDirty] = useState(false)
+  const [loadingVaryantlar, setLoadingVaryantlar] = useState(false)
+  const variantFetchSeqRef = useRef(0)
 
   const loadProducts = async () => {
     setLoading(true)
@@ -489,7 +495,32 @@ export default function AdminProductList({ onDeleted, refreshTrigger }: Props) {
   const openEdit = async (p: Product) => {
     setEditLoading(true)
     setEditProduct(p)
+    setEditVaryantlar([])
+    setEditVaryantlarDirty(false)
+    setLoadingVaryantlar(true)
     let fullProduct = null
+
+    // Varyantları paralel yükle (hızlı modal geçişlerinde eski isteği yok say)
+    const fetchSeq = ++variantFetchSeqRef.current
+    ;(async () => {
+      try {
+        const sescimDb = createClient()
+        const { data: { session } } = await sescimDb.auth.getSession()
+        const headers: Record<string, string> = {}
+        if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`
+        const vRes = await fetch(`/api/admin/urun-varyant?urun_id=${encodeURIComponent(p.id)}`, { headers })
+        if (vRes.ok && variantFetchSeqRef.current === fetchSeq) {
+          const vJson = await vRes.json()
+          setEditVaryantlar(Array.isArray(vJson.varyantlar) ? vJson.varyantlar : [])
+        }
+      } catch (e) {
+        console.error('Varyant yükleme hatası:', e)
+      } finally {
+        if (variantFetchSeqRef.current === fetchSeq) {
+          setLoadingVaryantlar(false)
+        }
+      }
+    })()
 
     if (p.kaynak === 'sescim') {
       try {
@@ -623,6 +654,23 @@ export default function AdminProductList({ onDeleted, refreshTrigger }: Props) {
       const json = await res.json()
       if (!res.ok) {
         throw new Error(json.error || 'Ürün kaydedilirken sunucu hatası oluştu')
+      }
+
+      // Ürün seçenekleri / varyantları değiştirildiyse kaydet (dokunulmadıysa gereksiz yazma yapma)
+      if (editVaryantlarDirty) {
+        const vRes = await fetch('/api/admin/urun-varyant', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            urun_id: editProduct.id,
+            slug: (editProduct as any).slug || editProduct.id,
+            varyantlar: editVaryantlar,
+          }),
+        })
+        if (!vRes.ok) {
+          const vErr = await vRes.json().catch(() => ({}))
+          throw new Error(vErr.error || 'Ürün kaydedildi ancak seçenekler (varyantlar) kaydedilemedi')
+        }
       }
 
       setSaving(false)
@@ -1904,6 +1952,16 @@ export default function AdminProductList({ onDeleted, refreshTrigger }: Props) {
                     </div>
                   </div>
 
+                  {/* Ürün Seçenekleri / Varyantlar */}
+                  <AdminVariantEditor
+                    value={editVaryantlar}
+                    onChange={(next) => {
+                      setEditVaryantlar(next)
+                      setEditVaryantlarDirty(true)
+                    }}
+                    loading={loadingVaryantlar}
+                  />
+
                   {/* Fotoğraflar */}
                   <div className="space-y-3">
                     <label className="font-display font-semibold text-xs tracking-widest uppercase text-slate-900/40 block">
@@ -1963,7 +2021,7 @@ export default function AdminProductList({ onDeleted, refreshTrigger }: Props) {
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={saving || !editAd || !editAciklama || newPhotos.some(n => n.compressing)}
+                disabled={saving || loadingVaryantlar || !editAd || !editAciklama || newPhotos.some(n => n.compressing)}
                 className={`btn-primary flex-1 justify-center text-sm rounded-xl py-3 disabled:opacity-40 ${
                   saveSuccess ? '!bg-emerald-600' : ''
                 }`}

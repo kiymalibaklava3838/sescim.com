@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import SafeProductImage from '@/components/SafeProductImage'
-import { Heart, ShoppingCart, Trash2, ArrowRight, Check, MessageSquareText } from 'lucide-react'
+import { Heart, ShoppingCart, Trash2, ArrowRight, Check, MessageSquareText, SlidersHorizontal } from 'lucide-react'
 import { getFavorites, toggleFavorite, type SavedProduct } from '@/lib/product-lists'
 import { formatFiyat, dovizToTL, DEFAULT_KUR, type KurData } from '@/lib/kur'
 import { getKurClient } from '@/lib/kur-client'
@@ -166,6 +166,13 @@ export default function FavorilerPage() {
                           className="w-full py-2.5 px-3 rounded-xl text-xs font-display font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all bg-amber-500 hover:bg-amber-600 text-slate-950 font-black shadow-sm"
                         >
                           <MessageSquareText size={14} /> Fiyat Teklifi Al
+                        </Link>
+                      ) : x.has_variants && resolveStock(x).canOrder ? (
+                        <Link
+                          href={`/urun/${x.slug || x.id}`}
+                          className="w-full py-2.5 px-3 rounded-xl text-xs font-display font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all bg-slate-900 hover:bg-brand-red text-white shadow-sm"
+                        >
+                          <SlidersHorizontal size={13} /> Seçenek Seç
                         </Link>
                       ) : x.fiyat && resolveStock(x).canOrder ? (
                         <button

@@ -1,16 +1,18 @@
 import { isQuoteOnlyProduct } from './distributor-rules'
 import { createClient } from '@/lib/supabase'
+import { buildCartItemKey } from './product-variants'
 
 export interface CartItem {
   id: string
+  cart_key?: string                        // Çoklu varyant desteği için benzersiz satır anahtarı
   slug?: string
   ad: string
   kategori: string
   fotograf: string
-  fiyat: number                          // TL karşılığı (ödeme için)
+  fiyat: number                          // TL karşılığı (ödeme için, baz fiyat)
   fiyat_doviz?: number                   // Orijinal döviz fiyatı (gösterim için)
   para_birimi?: string                   // USD / EUR / TRY
-  indirimli_fiyat: number | null         // TL karşılığı
+  indirimli_fiyat: number | null         // TL karşılığı (baz indirimli fiyat)
   indirimli_fiyat_doviz?: number | null  // Orijinal döviz
   indirimli_fiyat_pb?: string | null     // İndirimin para birimi (TRY / USD / EUR)
   adet: number
@@ -18,6 +20,17 @@ export interface CartItem {
   marka?: string | null
   fiyat_sorunuz?: boolean
   fiyat_acik?: boolean
+  varyant_secimleri?: Record<string, string>
+  varyant_etiket?: string
+  varyant_fiyat_farki?: number           // Varyanta bağlı ek TL farkı (+500 vb.)
+}
+
+export function getCartItemKey(item: {
+  id: string
+  cart_key?: string
+  varyant_secimleri?: Record<string, string> | null
+}): string {
+  return item.cart_key || buildCartItemKey(item.id, item.varyant_secimleri)
 }
 
 export interface AddToCartResult {
@@ -94,11 +107,16 @@ function syncCartToSupabase(items: CartItem[]) {
 
       const supabase = createClient()
       const validItems = items.filter((i) => UUID_RE.test(i.id))
-      const itemIds = validItems.map((i) => i.id)
+      // Aynı ürünün farklı varyantları varsa (user_id, urun_id) unique kısıtını bozmamak için adetleri birleştir
+      const qtyByProductId = new Map<string, number>()
+      for (const i of validItems) {
+        qtyByProductId.set(i.id, (qtyByProductId.get(i.id) || 0) + i.adet)
+      }
+      const itemIds = Array.from(qtyByProductId.keys())
 
       if (itemIds.length > 0) {
         await supabase.from('sepet').delete().eq('user_id', uid).not('urun_id', 'in', `(${itemIds.join(',')})`)
-        const upsertData = validItems.map((i) => ({ user_id: uid, urun_id: i.id, adet: i.adet }))
+        const upsertData = itemIds.map((id) => ({ user_id: uid, urun_id: id, adet: qtyByProductId.get(id) || 1 }))
         await supabase.from('sepet').upsert(upsertData, { onConflict: 'user_id,urun_id' })
       } else {
         await supabase.from('sepet').delete().eq('user_id', uid)
@@ -145,7 +163,8 @@ export function addToCart(item: Omit<CartItem, 'adet'>, qty = 1): AddToCartResul
 
   const addQty = Math.max(1, Math.floor(qty || 1))
   const cart = getCart()
-  const existing = cart.find((c) => c.id === item.id)
+  const key = getCartItemKey(item)
+  const existing = cart.find((c) => getCartItemKey(c) === key)
 
   let newQty = addQty
 
@@ -157,12 +176,16 @@ export function addToCart(item: Omit<CartItem, 'adet'>, qty = 1): AddToCartResul
     const limit = incomingStock ?? existingStock
 
     // Fiyat ve meta bilgilerini güncel tut
+    existing.cart_key = key
     existing.fiyat = item.fiyat
     existing.fiyat_doviz = item.fiyat_doviz ?? existing.fiyat_doviz
     existing.para_birimi = item.para_birimi ?? existing.para_birimi
     existing.indirimli_fiyat = item.indirimli_fiyat
     existing.indirimli_fiyat_pb = item.indirimli_fiyat_pb
     existing.indirimli_fiyat_doviz = item.indirimli_fiyat_doviz
+    if (item.varyant_secimleri) existing.varyant_secimleri = item.varyant_secimleri
+    if (item.varyant_etiket !== undefined) existing.varyant_etiket = item.varyant_etiket
+    if (item.varyant_fiyat_farki !== undefined) existing.varyant_fiyat_farki = item.varyant_fiyat_farki
     if (item.slug) existing.slug = item.slug
     if (limit !== null) existing.stok_adedi = limit
 
@@ -184,6 +207,7 @@ export function addToCart(item: Omit<CartItem, 'adet'>, qty = 1): AddToCartResul
     newQty = incomingStock !== null ? Math.min(addQty, incomingStock) : addQty
     cart.push({
       ...item,
+      cart_key: key,
       stok_adedi: incomingStock,
       adet: newQty,
     })
@@ -192,13 +216,14 @@ export function addToCart(item: Omit<CartItem, 'adet'>, qty = 1): AddToCartResul
   saveCart(cart)
 
   if (typeof window !== 'undefined') {
+    const unitPrice = (item.indirimli_fiyat || item.fiyat) + (Number(item.varyant_fiyat_farki) || 0)
     window.dispatchEvent(
       new CustomEvent('cart-item-added', {
         detail: {
           id: item.id,
-          ad: item.ad,
+          ad: item.varyant_etiket ? `${item.ad} (${item.varyant_etiket})` : item.ad,
           fotograf: item.fotograf,
-          fiyat: item.indirimli_fiyat || item.fiyat,
+          fiyat: unitPrice,
           adet: addQty,
         },
       })
@@ -226,11 +251,13 @@ export function addManyToCart(items: Array<Omit<CartItem, 'adet'> & { adet: numb
     if (incomingStock === 0) continue
 
     const addQty = Math.max(1, Math.floor(incoming.adet || 1))
-    const existing = cart.find((c) => c.id === incoming.id)
+    const key = getCartItemKey(incoming)
+    const existing = cart.find((c) => getCartItemKey(c) === key)
 
     if (existing) {
       const limit = incomingStock ?? (typeof existing.stok_adedi === 'number' ? existing.stok_adedi : null)
       if (limit !== null) existing.stok_adedi = limit
+      existing.cart_key = key
       existing.fiyat = incoming.fiyat
       existing.indirimli_fiyat = incoming.indirimli_fiyat
       existing.indirimli_fiyat_pb = incoming.indirimli_fiyat_pb
@@ -245,7 +272,7 @@ export function addManyToCart(items: Array<Omit<CartItem, 'adet'> & { adet: numb
       }
     } else {
       const nextQty = incomingStock !== null ? Math.min(addQty, incomingStock) : addQty
-      cart.push({ ...incoming, stok_adedi: incomingStock, adet: nextQty })
+      cart.push({ ...incoming, cart_key: key, stok_adedi: incomingStock, adet: nextQty })
       addedProducts += 1
       if (!firstAdded) firstAdded = incoming
     }
@@ -271,17 +298,17 @@ export function addManyToCart(items: Array<Omit<CartItem, 'adet'> & { adet: numb
   return addedProducts
 }
 
-export function removeFromCart(id: string) {
-  saveCart(getCart().filter((c) => c.id !== id))
+export function removeFromCart(idOrKey: string) {
+  saveCart(getCart().filter((c) => getCartItemKey(c) !== idOrKey && c.id !== idOrKey))
 }
 
-export function updateQty(id: string, adet: number): { ok: boolean; reason?: 'max_stock'; maxStock?: number } {
+export function updateQty(idOrKey: string, adet: number): { ok: boolean; reason?: 'max_stock'; maxStock?: number } {
   if (adet <= 0) {
-    removeFromCart(id)
+    removeFromCart(idOrKey)
     return { ok: true }
   }
   const cart = getCart()
-  const item = cart.find((c) => c.id === id)
+  const item = cart.find((c) => getCartItemKey(c) === idOrKey || c.id === idOrKey)
   if (!item) return { ok: false }
 
   const limit =
@@ -318,7 +345,8 @@ export function getCartCount(): number {
 export function getCartTotal(): number {
   return Math.ceil(
     getCart().reduce((sum, i) => {
-      const price = i.indirimli_fiyat ? i.indirimli_fiyat : i.fiyat
+      const basePrice = i.indirimli_fiyat ? i.indirimli_fiyat : i.fiyat
+      const price = basePrice + (Number(i.varyant_fiyat_farki) || 0)
       return sum + price * i.adet
     }, 0)
   )

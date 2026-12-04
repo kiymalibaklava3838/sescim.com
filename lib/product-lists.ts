@@ -14,6 +14,7 @@ export interface SavedProduct {
   fotograflar?: string[] | null
   indirimli_fiyat?: number | null
   fiyat_sorunuz?: boolean
+  has_variants?: boolean
 }
 
 const FAV_KEY = 'akdag-favoriler'

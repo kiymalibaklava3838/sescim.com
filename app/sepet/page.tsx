@@ -60,10 +60,17 @@ export default function SepetPage() {
   const [error, setError] = useState('')
   const [doneNo, setDoneNo] = useState('')
   const [payToken, setPayToken] = useState<string | null>(null)
+  const [activePaySession, setActivePaySession] = useState<{
+    token: string
+    siparisNo: string
+    fingerprint: string
+    createdAt: number
+  } | null>(null)
   const [kur, setKur] = useState<KurData>(DEFAULT_KUR)
   const [payTrWarning, setPayTrWarning] = useState(false)
   const [showTaksitModal, setShowTaksitModal] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     setMounted(true)
@@ -430,7 +437,35 @@ export default function SepetPage() {
     }
   }, [items.length, kuponlar.length])
 
+  const buildCheckoutFingerprint = () =>
+    JSON.stringify({
+      items: items.map((i) => ({
+        k: getCartItemKey(i),
+        q: i.adet,
+        p: livePrice(i),
+      })),
+      total,
+      kargoUcreti,
+      kupon: uygulananKupon?.kod || null,
+      adSoyad: adSoyad.trim(),
+      email: email.trim().toLowerCase(),
+      telefon: telefon.trim(),
+      adres: teslimatAdresi.trim(),
+      notlar: notlar.trim(),
+      faturaTipi,
+      firmaUnvani: faturaTipi === 'kurumsal' ? firmaUnvani.trim() : '',
+      vergiDairesi: faturaTipi === 'kurumsal' ? vergiDairesi.trim() : '',
+      vergiNo: faturaTipi === 'kurumsal' ? vergiNo.trim() : '',
+    })
+
+  const canResumePaySession = Boolean(
+    activePaySession &&
+      activePaySession.fingerprint === buildCheckoutFingerprint() &&
+      Date.now() - activePaySession.createdAt < 25 * 60 * 1000
+  )
+
   const submitOrder = async () => {
+    if (submittingRef.current || busy) return
     setError('')
     if (!items.length) { setError('Sepetiniz boş.'); return }
     const quoteOnlyItem = items.find(i => isQuoteOnlyProduct({ marka: i.marka, ad: i.ad, fiyat_sorunuz: i.fiyat_sorunuz, fiyat_acik: i.fiyat_acik }))
@@ -451,6 +486,19 @@ export default function SepetPage() {
       setError('Lütfen Mesafeli Satış Sözleşmesi ve Ön Bilgilendirme Formunu onaylayınız.'); return
     }
 
+    // Aynı sepet ve bilgiler için geçerli PayTR oturumu varsa yeni sipariş açmadan mevcut ekranı geri aç
+    const currentFingerprint = buildCheckoutFingerprint()
+    const SESSION_REUSE_MS = 25 * 60 * 1000
+    if (
+      activePaySession &&
+      activePaySession.fingerprint === currentFingerprint &&
+      Date.now() - activePaySession.createdAt < SESSION_REUSE_MS
+    ) {
+      setPayTrWarning(false)
+      setPayToken(activePaySession.token)
+      return
+    }
+
     const urunler = items.map((i) => ({
       urun_id: i.id || null,
       ad: (i.ad || 'Ürün').slice(0, 500),
@@ -461,7 +509,9 @@ export default function SepetPage() {
       varyant_etiket: i.varyant_etiket || null,
     }))
 
+    submittingRef.current = true
     setBusy(true)
+    setPayTrWarning(false)
     try {
       const { data: { session } } = await supabase.auth.getSession()
       const res = await fetch('/api/siparis-olustur', {
@@ -488,16 +538,24 @@ export default function SepetPage() {
           teslimat_adresi: teslimatAdresi,
           kupon_kodu: uygulananKupon ? uygulananKupon.kod : null,
           indirim_tutari: indirimMiktari,
+          previous_siparis_no: activePaySession?.siparisNo || null,
         }),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.error || 'Sipariş oluşturulamadı.'); setBusy(false); return }
+      if (!res.ok) { setError(data.error || 'Sipariş oluşturulamadı.'); setBusy(false); submittingRef.current = false; return }
 
       // Sepeti hemen silme! Kart ödemesi tamamlandığında /odeme/basarili sayfasında silinecektir.
       // Sunucu PayTR token'ını siparis-olustur yanıtında doğrudan döndürdüyse beklemeden iframe'i aç
       if (data.paytr_token) {
+        setActivePaySession({
+          token: data.paytr_token,
+          siparisNo: data.siparis_no,
+          fingerprint: currentFingerprint,
+          createdAt: Date.now(),
+        })
         setPayToken(data.paytr_token)
         setBusy(false)
+        submittingRef.current = false
         return
       }
 
@@ -515,10 +573,17 @@ export default function SepetPage() {
         }),
       })
       const payData = await payRes.json()
-      if (!payRes.ok) { setError(payData.error || 'Ödeme başlatılamadı.'); setBusy(false); return }
+      if (!payRes.ok) { setError(payData.error || 'Ödeme başlatılamadı.'); setBusy(false); submittingRef.current = false; return }
+      setActivePaySession({
+        token: payData.token,
+        siparisNo: data.siparis_no,
+        fingerprint: currentFingerprint,
+        createdAt: Date.now(),
+      })
       setPayToken(payData.token)
       setBusy(false)
-    } catch { setError('Bağlantı hatası. Lütfen tekrar deneyiniz.'); setBusy(false) }
+      submittingRef.current = false
+    } catch { setError('Bağlantı hatası. Lütfen tekrar deneyiniz.'); setBusy(false); submittingRef.current = false }
   }
 
   return (
@@ -1155,7 +1220,14 @@ export default function SepetPage() {
                 {payTrWarning && (
                   <div className="mt-6 bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-800 text-sm font-medium flex items-start gap-2">
                     <Info size={18} className="flex-shrink-0 mt-0.5" /> 
-                    <div>Ödeme penceresi kapatıldı. Siparişiniz <strong>beklemede</strong> olarak kaydedildi. Ödemeyi tamamlamak için lütfen butona tekrar tıklayınız.</div>
+                    <div>
+                      Ödeme penceresi kapatıldı.{' '}
+                      {canResumePaySession ? (
+                        <>Bilgilerinizde değişiklik yapmadıysanız aşağıdaki <strong>Ödemeye Devam Et</strong> butonuna tıklayarak kaldığınız yerden devam edebilirsiniz.</>
+                      ) : (
+                        <>Ödemeyi tamamlamak için lütfen aşağıdaki butona tekrar tıklayınız.</>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1174,7 +1246,7 @@ export default function SepetPage() {
                     ) : (
                       <>
                         <CreditCard size={18} />
-                        Siparişi Onayla
+                        {canResumePaySession && payTrWarning ? 'Ödemeye Devam Et' : 'Siparişi Onayla'}
                       </>
                     )}
                   </button>
@@ -1242,7 +1314,7 @@ export default function SepetPage() {
                   className="text-slate-500 hover:text-brand-red hover:bg-brand-red/10 text-xs font-display font-bold uppercase tracking-wider border border-slate-200 hover:border-brand-red/30 rounded-lg px-3 py-1.5 transition-all"
                   onClick={() => { setPayToken(null); setPayTrWarning(true) }}
                 >
-                  İptal Et
+                  Pencereyi Kapat
                 </button>
               </div>
               <div className="flex-1 min-h-0 w-full overflow-hidden relative bg-slate-50">

@@ -8,6 +8,7 @@ import {
 } from '@/lib/email'
 import { sendEmail } from '@/lib/send-email'
 import { deductSescimStock } from '@/lib/product-stock'
+import { isAbandonedPaymentMessage, shouldSendPaymentFailedEmail } from '@/lib/payment-failure'
 
 const supabaseAdmin = () =>
   createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -564,41 +565,77 @@ export async function POST(req: NextRequest) {
             .eq('durum', 'beklemede')
 
           if (siparis.user_id) {
-            await db
-              .from('kullanici_kuponlari')
-              .update({ kullanildi: false, kullanilma_tarihi: null })
+            const { data: approvedCouponUse } = await db
+              .from('kupon_kullanimlari')
+              .select('id')
               .eq('user_id', siparis.user_id)
               .ilike('kupon_kodu', cleanKodu)
+              .eq('durum', 'onaylandi')
+              .limit(1)
+
+            if (!approvedCouponUse || approvedCouponUse.length === 0) {
+              await db
+                .from('kullanici_kuponlari')
+                .update({ kullanildi: false, kullanilma_tarihi: null })
+                .eq('user_id', siparis.user_id)
+                .ilike('kupon_kodu', cleanKodu)
+            }
           }
         } catch {}
       }
 
-      // Müşteriye "Tekrar Deneyin" e-postası (Spam engeli: Yalnızca bir kez sahiplen)
-      const { data: failMailClaim, error: fmClaimErr } = await db
-        .from('siparisler')
-        .update({ odeme_hata_maili_gonderildi: true })
-        .eq('id', siparis.id)
-        .eq('odeme_hata_maili_gonderildi', false)
-        .select('id')
-
-      if (fmClaimErr) {
-        console.error('[paytr-callback] odeme_hata_maili_gonderildi bayrak hatası:', fmClaimErr.message)
+      // Müşteriye "Ödemeniz Alınamadı" e-postası:
+      // 1) Müşteri sadece ödeme penceresini kapatıp ayrıldıysa (vazgeçme/zaman aşımı) mail ATILMAZ.
+      // 2) Müşteri son 2 saat içinde aynı e-posta ile ödemeyi zaten tamamladıysa eski deneme için mail ATILMAZ.
+      let hasRecentPaidOrder = false
+      if (!isAbandonedPaymentMessage(failed_reason_msg) && siparis.email && siparis.email.includes('@')) {
+        try {
+          const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
+          const { data: recentPaid } = await db
+            .from('siparisler')
+            .select('id')
+            .ilike('email', siparis.email.trim())
+            .eq('odeme_durumu', 'odendi')
+            .neq('id', siparis.id)
+            .gte('created_at', twoHoursAgo)
+            .limit(1)
+          hasRecentPaidOrder = Boolean(recentPaid && recentPaid.length > 0)
+        } catch {}
       }
 
-      if (failMailClaim && failMailClaim.length > 0 && siparis.email && siparis.email.includes('@')) {
-        try {
-          await sendEmail(
-            siparis.email,
-            `Ödemeniz Alınamadı — #${siparis.siparis_no} | sescim.com`,
-            odemeBasarisizHTML({
-              siparis_no: siparis.siparis_no,
-              ad_soyad: siparis.ad_soyad,
-              hata_nedeni: failed_reason_msg || undefined,
-            })
-          )
-        } catch (mailErr: any) {
-          console.error('[paytr-callback] Ödeme hata e-postası gönderilemedi:', mailErr.message)
-          await db.from('siparisler').update({ odeme_hata_maili_gonderildi: false }).eq('id', siparis.id)
+      if (
+        shouldSendPaymentFailedEmail({
+          failedReasonMsg: failed_reason_msg,
+          hasRecentPaidOrder,
+        })
+      ) {
+        // Spam engeli: Yalnızca bir kez sahiplen
+        const { data: failMailClaim, error: fmClaimErr } = await db
+          .from('siparisler')
+          .update({ odeme_hata_maili_gonderildi: true })
+          .eq('id', siparis.id)
+          .eq('odeme_hata_maili_gonderildi', false)
+          .select('id')
+
+        if (fmClaimErr) {
+          console.error('[paytr-callback] odeme_hata_maili_gonderildi bayrak hatası:', fmClaimErr.message)
+        }
+
+        if (failMailClaim && failMailClaim.length > 0 && siparis.email && siparis.email.includes('@')) {
+          try {
+            await sendEmail(
+              siparis.email,
+              `Ödemeniz Alınamadı — #${siparis.siparis_no} | sescim.com`,
+              odemeBasarisizHTML({
+                siparis_no: siparis.siparis_no,
+                ad_soyad: siparis.ad_soyad,
+                hata_nedeni: failed_reason_msg || undefined,
+              })
+            )
+          } catch (mailErr: any) {
+            console.error('[paytr-callback] Ödeme hata e-postası gönderilemedi:', mailErr.message)
+            await db.from('siparisler').update({ odeme_hata_maili_gonderildi: false }).eq('id', siparis.id)
+          }
         }
       }
     }

@@ -31,6 +31,7 @@ export const siparisOlusturSchema = z.object({
   vergi_dairesi: z.string().max(100).optional().nullable(),
   vergi_no: z.string().max(50).optional().nullable(),
   teslimat_adresi: z.string().max(2000).optional().nullable(),
+  previous_siparis_no: z.string().max(64).optional().nullable(),
 })
 
 export const paytrTokenSchema = z.object({

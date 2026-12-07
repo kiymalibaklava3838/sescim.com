@@ -8,6 +8,7 @@ import {
   Tag, Trash2, Layers, AlertCircle
 } from 'lucide-react'
 import { BASIT_KARGO_HANDLERS } from '@/lib/shipping'
+import { classifyPaymentFailure } from '@/lib/payment-failure'
 
 
 interface SiparisUrun {
@@ -29,6 +30,7 @@ interface Siparis {
   durum: string
   odeme_tipi: string
   odeme_durumu: string
+  odeme_hata_mesaji?: string | null
   notlar: string
   teslimat_tipi?: string
   kargo_takip_no?: string
@@ -592,9 +594,24 @@ export default function AdminSiparisler() {
                     {siparis.odeme_durumu === 'kismi_iade' && (
                       <span className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 text-amber-700">KISMİ İADE</span>
                     )}
-                    {siparis.odeme_durumu === 'odeme_hatasi' && (
-                      <span className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-red-500/10 border border-red-500/30 text-red-600">ÖDEME BAŞARISIZ</span>
-                    )}
+                    {(siparis.odeme_durumu === 'odeme_hatasi' || siparis.odeme_durumu === 'zaman_asimi') && (() => {
+                      const failType = classifyPaymentFailure(siparis.odeme_durumu, siparis.odeme_hata_mesaji)
+                      return failType === 'vazgecti' ? (
+                        <span
+                          title={siparis.odeme_hata_mesaji || 'Müşteri ödeme sayfasından ayrıldı'}
+                          className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-slate-100 border border-slate-300 text-slate-600"
+                        >
+                          ÖDEMEDEN VAZGEÇTİ
+                        </span>
+                      ) : (
+                        <span
+                          title={siparis.odeme_hata_mesaji || 'Kart veya banka tarafından reddedildi'}
+                          className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-red-500/10 border border-red-500/30 text-red-600"
+                        >
+                          KART / BANKA REDDİ
+                        </span>
+                      )
+                    })()}
                     {siparis.odeme_durumu === 'beklemede' && (siparis.odeme_tipi === 'kredi_karti' || siparis.odeme_tipi === 'kart') && (
                       <span className="font-display font-semibold text-xs tracking-widest uppercase px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 text-amber-600">ÖDEME BEKLİYOR</span>
                     )}
@@ -682,21 +699,46 @@ export default function AdminSiparisler() {
                         <CreditCard size={12} className="text-brand-red" /> Ödeme Bilgisi
                       </h4>
                       <div className="space-y-4">
-                        <div className="bg-slate-100 p-4 border border-slate-200">
-                            <div className="font-body text-xs text-slate-900/40 mb-1">Yöntem: <span className="text-slate-900/80 font-bold">{ODEME_TIPI[siparis.odeme_tipi] || siparis.odeme_tipi}</span></div>
-                            <div className="font-body text-xs text-slate-900/40">Durum: <span className={
-                              siparis.odeme_durumu === 'odendi' ? 'text-green-600 font-bold' :
-                              siparis.odeme_durumu === 'iade_edildi' ? 'text-purple-700 font-bold' :
-                              siparis.odeme_durumu === 'kismi_iade' ? 'text-amber-700 font-bold' :
-                              siparis.odeme_durumu === 'odeme_hatasi' ? 'text-red-600 font-bold' :
-                              'text-amber-600 font-bold'
-                            }>
-                              {siparis.odeme_durumu === 'odendi' ? '✅ ÖDEME ALINDI (PayTR)' :
-                               siparis.odeme_durumu === 'iade_edildi' ? '↩️ KARTA İADE EDİLDİ (PayTR)' :
-                               siparis.odeme_durumu === 'kismi_iade' ? '↩️ KISMİ İADE YAPILDI' :
-                               siparis.odeme_durumu === 'odeme_hatasi' ? '❌ ÖDEME BAŞARISIZ / İPTAL' :
-                               '⏳ ÖDEME BEKLİYOR'}
-                            </span></div>
+                        <div className="bg-slate-100 p-4 border border-slate-200 space-y-2">
+                            <div className="font-body text-xs text-slate-900/40">Yöntem: <span className="text-slate-900/80 font-bold">{ODEME_TIPI[siparis.odeme_tipi] || siparis.odeme_tipi}</span></div>
+                            {(() => {
+                              const isFailedOrExpired = siparis.odeme_durumu === 'odeme_hatasi' || siparis.odeme_durumu === 'zaman_asimi'
+                              const failType = isFailedOrExpired
+                                ? classifyPaymentFailure(siparis.odeme_durumu, siparis.odeme_hata_mesaji)
+                                : null
+                              return (
+                                <>
+                                  <div className="font-body text-xs text-slate-900/40">Durum: <span className={
+                                    siparis.odeme_durumu === 'odendi' ? 'text-green-600 font-bold' :
+                                    siparis.odeme_durumu === 'iade_edildi' ? 'text-purple-700 font-bold' :
+                                    siparis.odeme_durumu === 'kismi_iade' ? 'text-amber-700 font-bold' :
+                                    failType === 'vazgecti' ? 'text-slate-600 font-bold' :
+                                    failType === 'kart_reddi' ? 'text-red-600 font-bold' :
+                                    'text-amber-600 font-bold'
+                                  }>
+                                    {siparis.odeme_durumu === 'odendi' ? '✅ ÖDEME ALINDI (PayTR)' :
+                                     siparis.odeme_durumu === 'iade_edildi' ? '↩️ KARTA İADE EDİLDİ (PayTR)' :
+                                     siparis.odeme_durumu === 'kismi_iade' ? '↩️ KISMİ İADE YAPILDI' :
+                                     failType === 'vazgecti' ? '🚪 ÖDEMEDEN VAZGEÇTİ / YARIM BIRAKTI' :
+                                     failType === 'kart_reddi' ? '❌ KART / BANKA REDDİ' :
+                                     '⏳ ÖDEME BEKLİYOR'}
+                                  </span></div>
+
+                                  {isFailedOrExpired && siparis.odeme_hata_mesaji && (
+                                    <div className={`mt-2 p-2.5 rounded border text-xs leading-relaxed ${
+                                      failType === 'vazgecti'
+                                        ? 'bg-white border-slate-200 text-slate-600'
+                                        : 'bg-red-50 border-red-200 text-red-700'
+                                    }`}>
+                                      <div className="font-display font-bold text-[10px] uppercase tracking-wider mb-0.5">
+                                        {failType === 'vazgecti' ? 'PayTR Bildirimi (Teknik Hata Değil)' : 'PayTR Red Nedeni'}
+                                      </div>
+                                      <div>{siparis.odeme_hata_mesaji}</div>
+                                    </div>
+                                  )}
+                                </>
+                              )
+                            })()}
                         </div>
 
                         {/* PayTR Doğrudan Kart İadesi Kutusu */}

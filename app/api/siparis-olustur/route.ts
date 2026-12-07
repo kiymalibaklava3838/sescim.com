@@ -61,6 +61,7 @@ export async function POST(req: NextRequest) {
       teslimat_adresi,
       kupon_kodu,
       indirim_tutari,
+      previous_siparis_no,
     } = parsed.data
 
     const db = supabaseAdmin()
@@ -294,6 +295,47 @@ export async function POST(req: NextRequest) {
     let appliedDiscount = 0
     let validatedKuponId: string | null = null
     const cleanKuponKodu = kupon_kodu ? kupon_kodu.trim().toUpperCase() : null
+
+    // Müşteri aynı oturumda sepet/adres değiştirip yeni ödeme başlattıysa,
+    // önceki ödenmemiş taslak siparişi (yalnızca aynı e-posta + son 45 dk + odeme_bekliyor) sessizce kapat ve kupon kilidini çöz
+    if (previous_siparis_no && previous_siparis_no.trim() && email) {
+      try {
+        const fortyFiveMinAgo = new Date(Date.now() - 45 * 60 * 1000).toISOString()
+        const { data: prevDraft } = await db
+          .from('siparisler')
+          .select('id, kupon_kodu, user_id')
+          .eq('siparis_no', previous_siparis_no.trim())
+          .ilike('email', email.trim())
+          .eq('durum', 'odeme_bekliyor')
+          .eq('odeme_durumu', 'odeme_bekliyor')
+          .gte('created_at', fortyFiveMinAgo)
+          .maybeSingle()
+
+        if (prevDraft?.id) {
+          await db
+            .from('siparisler')
+            .update({
+              durum: 'iptal',
+              odeme_durumu: 'zaman_asimi',
+              odeme_hata_mesaji: 'Yeni ödeme denemesiyle değiştirildi.',
+              odeme_hata_maili_gonderildi: true,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', prevDraft.id)
+            .eq('odeme_durumu', 'odeme_bekliyor')
+
+          if (prevDraft.kupon_kodu) {
+            await db
+              .from('kupon_kullanimlari')
+              .delete()
+              .eq('siparis_id', prevDraft.id)
+              .eq('durum', 'beklemede')
+          }
+        }
+      } catch (prevErr) {
+        console.warn('[siparis-olustur] Önceki taslak temizleme uyarısı:', prevErr)
+      }
+    }
 
     if (cleanKuponKodu) {
       // 1. KURAL: İndirim kuponu kullanabilmek için üye girişi ZORUNLUDUR!

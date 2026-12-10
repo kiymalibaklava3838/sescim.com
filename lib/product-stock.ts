@@ -152,27 +152,19 @@ export function resolveStock(product: {
 }
 
 /**
- * Sipariş tamamlandığında Sescim stoğunu güvenli şekilde düşürür.
- * Akdağ veritabanına ASLA dokunmaz.
+ * Sipariş tamamlandığında Sescim akıllı stok kuralını uygular:
+ * - Sescim'de özel stok (sescim_stok !== null) girilmişse: Yalnızca Sescim özel stoğunu düşer (Akdağ stoğuna dokunmaz).
+ * - Sescim'de özel stok girilmemişse (sescim_stok === null -> Ortak Stok): Yeni sescim_stok satırı AÇMAZ;
+ *   doğrudan Akdağ Elektronik ana stoğunu (apply_stock_change RPC) atomik olarak düşer.
  */
 export async function deductSescimStock(
   sescimDb: any,
   product: { id: string; stok_adedi?: number | null },
-  adet: number
+  adet: number,
+  referansNo?: string | null
 ) {
   if (!sescimDb || !product?.id || adet <= 0) return
 
-  // 1. Varsa atomik PostgreSQL fonksiyonu ile tek işlemde düş
-  const { error: rpcErr } = await sescimDb.rpc('deduct_sescim_stock', {
-    p_urun_id: product.id,
-    p_adet: adet
-  })
-
-  if (!rpcErr) {
-    return
-  }
-
-  // 2. RPC yoksa manuel okuma ve yazma ile devam et
   const { data: sf, error: sfErr } = await sescimDb
     .from('sescim_fiyatlar')
     .select('urun_id, sescim_stok, sescim_stok_durumu')
@@ -183,49 +175,91 @@ export async function deductSescimStock(
     throw new Error(`[deductSescimStock] sescim_fiyatlar okunamadı: ${sfErr.message}`)
   }
 
-  let mevcutStok: number
-  if (sf && sf.sescim_stok !== null && sf.sescim_stok !== undefined) {
-    mevcutStok = Number(sf.sescim_stok)
-  } else if (typeof product.stok_adedi === 'number' && product.stok_adedi > 0) {
-    // Sescim'e özel stok daha önce girilmemişse, başlangıç Akdağ stoğundan alınır
-    mevcutStok = product.stok_adedi
-  } else {
-    // Stok bilgisi yoksa, stok düşmeden sessizce çık (havadan stok üretmeye gerek yok)
-    console.warn(`[deductSescimStock] Ürün ${product.id} için stok bilgisi bulunamadı, atlanıyor.`)
+  const hasCustomSescimStock =
+    sf &&
+    sf.sescim_stok !== null &&
+    sf.sescim_stok !== undefined &&
+    !isNaN(Number(sf.sescim_stok))
+
+  if (hasCustomSescimStock) {
+    // AYRI ÖZEL STOK MODU: Yalnızca Sescim özel stoğunu düş (Akdağ ana stoğuna dokunma)
+    const { error: rpcErr } = await sescimDb.rpc('deduct_sescim_stock', {
+      p_urun_id: product.id,
+      p_adet: adet,
+    })
+    if (!rpcErr) return
+
+    const yeniStok = Math.max(0, Number(sf.sescim_stok) - adet)
+    const yeniDurum = yeniStok <= 0 ? 'tukendi' : (sf.sescim_stok_durumu === 'tukendi' ? 'stokta' : (sf.sescim_stok_durumu || 'stokta'))
+
+    const { error } = await sescimDb
+      .from('sescim_fiyatlar')
+      .upsert(
+        {
+          urun_id: product.id,
+          sescim_stok: yeniStok,
+          sescim_stok_durumu: yeniDurum,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'urun_id' }
+      )
+    if (error && error.code !== 'PGRST204') {
+      throw new Error(`[deductSescimStock] DB yazma hatası: ${error.message}`)
+    }
     return
   }
 
-  const yeniStok = Math.max(0, mevcutStok - adet)
-  const yeniDurum = yeniStok <= 0 ? 'tukendi' : (sf?.sescim_stok_durumu === 'tukendi' ? 'stokta' : (sf?.sescim_stok_durumu || 'stokta'))
-
-  const payload: any = {
-    urun_id: product.id,
-    sescim_stok: yeniStok,
-    sescim_stok_durumu: yeniDurum,
-    updated_at: new Date().toISOString()
+  // ORTAK STOK MODU (sescim_stok === null): Doğrudan Akdağ Elektronik ana deposundan düş
+  const akdagUrl = process.env.NEXT_PUBLIC_AKDAG_SUPABASE_URL
+  const akdagKey = process.env.AKDAG_SERVICE_ROLE_KEY
+  if (!akdagUrl || !akdagKey) {
+    console.warn('[deductSescimStock] Ortak stok düşümü için AKDAG_SERVICE_ROLE_KEY tanımlı değil.')
+    return
   }
 
-  const { error } = await sescimDb
-    .from('sescim_fiyatlar')
-    .upsert(payload, { onConflict: 'urun_id' })
+  const { createClient } = await import('@supabase/supabase-js')
+  const akdagDb = createClient(akdagUrl, akdagKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
 
-  if (error) {
-    if (error.code === 'PGRST204') {
-      console.warn('[deductSescimStock] sescim_stok kolonu bulunamadı, migration çalıştırın.')
-    } else {
-      throw new Error(`[deductSescimStock] DB yazma hatası: ${error.message}`)
+  const { error: akdagRpcErr } = await akdagDb.rpc('apply_stock_change', {
+    p_urun_id: product.id,
+    p_delta: -Math.abs(adet),
+    p_kaynak: 'sescim_online',
+    p_referans_no: referansNo || null,
+    p_aciklama: 'Sescim.com Online Satış (Ortak Stok)',
+    p_user_id: null,
+  })
+
+  if (akdagRpcErr) {
+    // RPC henüz kurulmadıysa güvenli fallback
+    const { data: u } = await akdagDb
+      .from('urunler')
+      .select('stok_adedi, stok_durumu')
+      .eq('id', product.id)
+      .single()
+
+    if (u && typeof u.stok_adedi === 'number') {
+      const yeni = Math.max(0, u.stok_adedi - adet)
+      const yeniDurum = u.stok_durumu === 'siparise_gore' ? 'siparise_gore' : (yeni <= 0 ? 'tukendi' : 'stokta')
+      await akdagDb
+        .from('urunler')
+        .update({ stok_adedi: yeni, stok_durumu: yeniDurum, updated_at: new Date().toISOString() })
+        .eq('id', product.id)
     }
   }
 }
 
 /**
- * İptal edilen siparişlerde Sescim stoğunu geri iade eder.
- * Akdağ veritabanına ASLA dokunmaz.
+ * İptal edilen siparişlerde Sescim akıllı stok kuralına göre stoğu geri iade eder:
+ * - Özel Sescim stoğu varsa Sescim'e iade eder.
+ * - Ortak stok kullanılıyorsa (sescim_stok === null) Akdağ ana stoğuna geri iade eder.
  */
 export async function restoreSescimStock(
   sescimDb: any,
   urunId: string,
-  adet: number
+  adet: number,
+  referansNo?: string | null
 ) {
   if (!sescimDb || !urunId || adet <= 0) return
 
@@ -245,9 +279,48 @@ export async function restoreSescimStock(
         .update({
           sescim_stok: yeniStok,
           sescim_stok_durumu: yeniDurum,
-          updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString(),
         })
         .eq('urun_id', urunId)
+      return
+    }
+
+    // Ortak stok modu -> Akdağ ana deposuna geri ekle
+    const akdagUrl = process.env.NEXT_PUBLIC_AKDAG_SUPABASE_URL
+    const akdagKey = process.env.AKDAG_SERVICE_ROLE_KEY
+    if (!akdagUrl || !akdagKey) return
+
+    const { createClient } = await import('@supabase/supabase-js')
+    const akdagDb = createClient(akdagUrl, akdagKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    const { error: rpcErr } = await akdagDb.rpc('apply_stock_change', {
+      p_urun_id: urunId,
+      p_delta: Math.abs(adet),
+      p_kaynak: 'iade_iptal',
+      p_referans_no: referansNo || null,
+      p_aciklama: 'Sescim.com Sipariş İptali / İade (Ortak Stok)',
+      p_user_id: null,
+    })
+
+    if (rpcErr) {
+      const { data: u } = await akdagDb
+        .from('urunler')
+        .select('stok_adedi, stok_durumu')
+        .eq('id', urunId)
+        .single()
+      if (u && typeof u.stok_adedi === 'number') {
+        const yeni = u.stok_adedi + adet
+        await akdagDb
+          .from('urunler')
+          .update({
+            stok_adedi: yeni,
+            stok_durumu: u.stok_durumu === 'siparise_gore' ? 'siparise_gore' : (yeni > 0 ? 'stokta' : 'tukendi'),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', urunId)
+      }
     }
   } catch (err) {
     console.error('[restoreSescimStock] Hata:', err)

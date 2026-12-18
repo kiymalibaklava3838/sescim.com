@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   calculateShippingFee,
   getCarrierTrackingUrl,
@@ -6,9 +6,25 @@ import {
   SHIPPING_CONFIG,
   BASIT_KARGO_HANDLERS,
 } from '@/lib/shipping'
+
+const { restoreSescimStockMock, deductSescimStockMock } = vi.hoisted(() => ({
+  restoreSescimStockMock: vi.fn().mockResolvedValue(undefined),
+  deductSescimStockMock: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('@/lib/product-stock', () => ({
+  restoreSescimStock: restoreSescimStockMock,
+  deductSescimStock: deductSescimStockMock,
+}))
+
+vi.mock('@/lib/send-email', () => ({
+  sendEmail: vi.fn().mockResolvedValue(undefined),
+}))
+
 import {
   ALLOWED_STATUS_TRANSITIONS,
   ORDER_STATUSES,
+  updateOrderStatus,
 } from '@/lib/order-status'
 
 describe('Shipping Module (lib/shipping.ts)', () => {
@@ -118,5 +134,197 @@ describe('Order State Machine (lib/order-status.ts)', () => {
       'teslim_edildi',
       'iptal',
     ])
+  })
+})
+
+function createMockOrderDb(order: any, items: any[]) {
+  const itemState = items.map((it) => ({ ...it }))
+  const orderState = { ...order }
+
+  return {
+    orderState,
+    itemState,
+    db: {
+      from: vi.fn((table: string) => {
+        if (table === 'siparisler') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: { ...orderState }, error: null }),
+              }),
+            }),
+            update: vi.fn((patch: any) => {
+              const chain: any = {
+                _expectedDurum: undefined as string | undefined,
+                eq: vi.fn((col: string, val: any) => {
+                  if (col === 'durum') chain._expectedDurum = val
+                  return chain
+                }),
+                select: vi.fn().mockImplementation(async () => {
+                  if (chain._expectedDurum !== undefined && orderState.durum !== chain._expectedDurum) {
+                    return { data: [], error: null }
+                  }
+                  Object.assign(orderState, patch)
+                  return { data: [{ ...orderState }], error: null }
+                }),
+                then: (resolve: any) => {
+                  Object.assign(orderState, patch)
+                  return Promise.resolve({ error: null }).then(resolve)
+                },
+              }
+              return chain
+            }),
+          }
+        }
+        if (table === 'siparis_kalemleri') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ data: itemState.map((i) => ({ ...i })), error: null }),
+            }),
+            update: vi.fn((patch: any) => {
+              let targetId: string | undefined
+              let expectedStokDusuldu: boolean | undefined
+              const chain: any = {
+                eq: vi.fn((col: string, val: any) => {
+                  if (col === 'id') targetId = val
+                  if (col === 'stok_dusuldu') expectedStokDusuldu = val
+                  return chain
+                }),
+                select: vi.fn().mockImplementation(async () => {
+                  const row = itemState.find(
+                    (r) =>
+                      r.id === targetId &&
+                      (expectedStokDusuldu === undefined || r.stok_dusuldu === expectedStokDusuldu)
+                  )
+                  if (!row) return { data: [], error: null }
+                  Object.assign(row, patch)
+                  return { data: [{ id: row.id }], error: null }
+                }),
+                then: (resolve: any) => {
+                  const row = itemState.find((r) => r.id === targetId)
+                  if (row) Object.assign(row, patch)
+                  return Promise.resolve({ error: null }).then(resolve)
+                },
+              }
+              return chain
+            }),
+          }
+        }
+        throw new Error(`Unexpected table: ${table}`)
+      }),
+    },
+  }
+}
+
+describe('updateOrderStatus - Stok İade / Düşüm Güvenliği', () => {
+  beforeEach(() => {
+    restoreSescimStockMock.mockClear()
+    deductSescimStockMock.mockClear()
+  })
+
+  it('Ödenmemiş (stok_dusuldu=false) sipariş iptal edilirse stok iade ETMEZ', async () => {
+    const mock = createMockOrderDb(
+      {
+        id: 'ord-1',
+        siparis_no: 'SC-UNPAID-1',
+        durum: 'beklemede',
+        odeme_durumu: 'beklemede',
+        stok_dusuldu: false,
+        email: null,
+        kupon_kodu: null,
+      },
+      [{ id: 'item-1', urun_id: 'u1', adet: 2, stok_dusuldu: false }]
+    )
+
+    const res = await updateOrderStatus({
+      orderId: 'ord-1',
+      newStatus: 'iptal',
+      skipEmail: true,
+      dbClient: mock.db,
+    })
+
+    expect(res.success).toBe(true)
+    expect(restoreSescimStockMock).not.toHaveBeenCalled()
+    expect(mock.orderState.stok_dusuldu).toBe(false)
+  })
+
+  it('Ödenmiş (stok_dusuldu=true) sipariş iptal edilirse siparis_no ile stok iade eder', async () => {
+    const mock = createMockOrderDb(
+      {
+        id: 'ord-2',
+        siparis_no: 'SC-PAID-2',
+        durum: 'onaylandi',
+        odeme_durumu: 'odendi',
+        stok_dusuldu: true,
+        email: null,
+        kupon_kodu: null,
+      },
+      [{ id: 'item-2', urun_id: 'u2', adet: 3, stok_dusuldu: true }]
+    )
+
+    const res = await updateOrderStatus({
+      orderId: 'ord-2',
+      newStatus: 'iptal',
+      skipEmail: true,
+      dbClient: mock.db,
+    })
+
+    expect(res.success).toBe(true)
+    expect(restoreSescimStockMock).toHaveBeenCalledWith(mock.db, 'u2', 3, 'SC-PAID-2')
+    expect(mock.itemState[0].stok_dusuldu).toBe(false)
+    expect(mock.orderState.stok_dusuldu).toBe(false)
+  })
+
+  it('İptalden aktif duruma alınan ödenmemiş siparişte stok düşmez', async () => {
+    const mock = createMockOrderDb(
+      {
+        id: 'ord-3',
+        siparis_no: 'SC-UNPAID-3',
+        durum: 'iptal',
+        odeme_durumu: 'beklemede',
+        stok_dusuldu: false,
+        email: null,
+        kupon_kodu: null,
+      },
+      [{ id: 'item-3', urun_id: 'u3', adet: 1, stok_dusuldu: false }]
+    )
+
+    const res = await updateOrderStatus({
+      orderId: 'ord-3',
+      newStatus: 'beklemede',
+      skipEmail: true,
+      dbClient: mock.db,
+    })
+
+    expect(res.success).toBe(true)
+    expect(deductSescimStockMock).not.toHaveBeenCalled()
+    expect(mock.orderState.stok_dusuldu).toBe(false)
+  })
+
+  it('İptalden aktif duruma alınan ödenmiş siparişte siparis_no ile stoğu yeniden düşer', async () => {
+    const mock = createMockOrderDb(
+      {
+        id: 'ord-4',
+        siparis_no: 'SC-PAID-4',
+        durum: 'iptal',
+        odeme_durumu: 'odendi',
+        stok_dusuldu: false,
+        email: null,
+        kupon_kodu: null,
+      },
+      [{ id: 'item-4', urun_id: 'u4', adet: 2, stok_dusuldu: false }]
+    )
+
+    const res = await updateOrderStatus({
+      orderId: 'ord-4',
+      newStatus: 'hazirlaniyor',
+      skipEmail: true,
+      dbClient: mock.db,
+    })
+
+    expect(res.success).toBe(true)
+    expect(deductSescimStockMock).toHaveBeenCalledWith(mock.db, { id: 'u4' }, 2, 'SC-PAID-4')
+    expect(mock.itemState[0].stok_dusuldu).toBe(true)
+    expect(mock.orderState.stok_dusuldu).toBe(true)
   })
 })

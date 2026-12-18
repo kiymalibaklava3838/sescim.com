@@ -1,13 +1,15 @@
 'use client'
 
-import { ShoppingBag } from 'lucide-react'
+import { ShoppingBag, Sparkles } from 'lucide-react'
 import { motion, useAnimation } from 'framer-motion'
 import { useCartStore } from '@/store/useCartStore'
 import { useEffect, useState } from 'react'
 import { getCartCount } from '@/lib/cart'
+import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
 
 export default function CartIcon() {
   const { toggleDrawer } = useCartStore()
+  const newYearActive = isNewYearThemeEnabled()
   
   // Hydration fix for client side state
   const [mounted, setMounted] = useState(false)
@@ -39,10 +41,13 @@ export default function CartIcon() {
       aria-label="Sepetim" 
       className="relative flex flex-col items-center gap-1 text-slate-700 hover:text-brand-red transition-colors group"
     >
-      <motion.div animate={controls} className="p-2 group-hover:bg-brand-red/10 rounded-full transition-colors relative">
+      <motion.div animate={controls} className={`p-2 group-hover:bg-brand-red/10 rounded-full transition-colors relative ${newYearActive ? 'bg-amber-50/70 ring-1 ring-amber-200/70' : ''}`}>
         <ShoppingBag size={20} />
+        {newYearActive && (!mounted || count === 0) && (
+          <Sparkles size={10} className="absolute top-1 right-1 text-amber-500 pointer-events-none" />
+        )}
         {mounted && count > 0 && (
-          <span className="absolute top-0 right-0 w-4 h-4 bg-brand-red text-white text-[9px] font-bold flex items-center justify-center rounded-full">
+          <span className={`absolute top-0 right-0 w-4 h-4 bg-brand-red text-white text-[9px] font-bold flex items-center justify-center rounded-full ${newYearActive ? 'ring-2 ring-amber-300/80' : ''}`}>
             {count > 9 ? '9+' : count}
           </span>
         )}

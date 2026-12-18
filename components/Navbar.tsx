@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { usePathname } from 'next/navigation'
 import { 
   Search, Phone, Heart, User, Menu, X, ChevronRight, Compass,
   Sparkles, Gift, Zap, Tag, Speaker, Lightbulb, Monitor, 
@@ -27,8 +28,17 @@ import { NEW_KATEGORI_HIYERARSI } from '@/lib/categories'
 import { createClient } from '@/lib/supabase'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import { pullCartFromSupabase, setCartUserId } from '@/lib/cart'
+import { isNewYearThemeEnabled, shouldExcludeSeasonalPath } from '@/lib/seasonal-theme'
+import {
+  NewYearFairyLights,
+  NewYearHeaderFrostCorners,
+  NewYearSantaHat,
+  NewYearSnowCap,
+} from './NewYearNavbarDecor'
 
 export default function Navbar() {
+  const pathname = usePathname()
+  const newYearActive = isNewYearThemeEnabled() && !shouldExcludeSeasonalPath(pathname)
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [activeMegaCategory, setActiveMegaCategory] = useState<string | null>(null)
@@ -100,34 +110,58 @@ export default function Navbar() {
   // Aşağı kaydırırken navbar'ı kayarak gizle, yukarı kaydırırken veya en tepede anında getir
   useEffect(() => {
     let ticking = false
+    let anchorY = window.scrollY || document.documentElement.scrollTop || 0
+    let lastDir: 'up' | 'down' | null = null
 
     const handleScroll = () => {
       if (ticking) return
       ticking = true
 
       window.requestAnimationFrame(() => {
-        const currentScrollY = window.scrollY || document.documentElement.scrollTop || 0
+        const currentScrollY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0)
         setIsScrolled(currentScrollY > 20)
 
         // Mobil çekmece açıkken gizleme
         if (mobileMenuOpen) {
           setIsVisible(true)
           lastScrollY.current = currentScrollY
+          anchorY = currentScrollY
+          lastDir = null
           ticking = false
           return
         }
 
-        // Sayfa başında (ilk 60px) daima göster
-        if (currentScrollY <= 60) {
+        // Sayfa başında (ilk 80px) daima göster
+        if (currentScrollY <= 80) {
           setIsVisible(true)
-        } 
-        // Aşağı kaydırırken (en az 8px net hareket varsa ve 80px geçildiyse) gizle
-        else if (currentScrollY > lastScrollY.current + 8 && currentScrollY > 80) {
-          setIsVisible(false)
-        } 
-        // Yukarı kaydırırken (en az 8px net yukarı hareket varsa) göster
-        else if (currentScrollY < lastScrollY.current - 8) {
-          setIsVisible(true)
+          lastScrollY.current = currentScrollY
+          anchorY = currentScrollY
+          lastDir = null
+          ticking = false
+          return
+        }
+
+        const stepDelta = currentScrollY - lastScrollY.current
+        if (stepDelta !== 0) {
+          const currentDir: 'up' | 'down' = stepDelta > 0 ? 'down' : 'up'
+          // Yön değiştiğinde mesafe ölçümünü bu noktadan yeniden başlat
+          if (lastDir !== currentDir) {
+            anchorY = lastScrollY.current
+            lastDir = currentDir
+          }
+
+          const accumulated = currentScrollY - anchorY
+
+          // Aşağı kaydırırken (en az 12px net aşağı hareket ve 120px geçildiyse) gizle
+          if (currentDir === 'down' && accumulated >= 12 && currentScrollY > 120) {
+            setIsVisible(false)
+            anchorY = currentScrollY
+          }
+          // Yukarı kaydırırken (yavaş veya hızlı, toplamda 8px net yukarı hareket olunca) hemen aç
+          else if (currentDir === 'up' && accumulated <= -8) {
+            setIsVisible(true)
+            anchorY = currentScrollY
+          }
         }
 
         lastScrollY.current = currentScrollY
@@ -140,15 +174,15 @@ export default function Navbar() {
   }, [mobileMenuOpen])
 
   return (
-    <header className={`bg-white border-b border-slate-200 w-full z-50 sticky top-0 transition-transform duration-300 ease-in-out will-change-transform ${
+    <header className={`${newYearActive ? 'bg-gradient-to-b from-[#f5f9ff] via-white to-white border-amber-300/50' : 'bg-white border-slate-200'} border-b w-full z-50 sticky top-0 transition-transform duration-300 ease-in-out will-change-transform ${
       isVisible ? 'translate-y-0' : '-translate-y-full'
     } ${isScrolled ? 'shadow-lg' : ''}`}>
       {/* Top announcement bar */}
-      <div className="bg-slate-900 text-slate-200 text-[11px] sm:text-xs py-1.5 px-4 border-b border-slate-800">
+      <div className={`${newYearActive ? 'bg-gradient-to-r from-[#1a0d14] via-[#121e33] to-[#0d221c] border-amber-400/25' : 'bg-slate-900 border-slate-800'} text-slate-200 text-[11px] sm:text-xs py-1.5 px-4 border-b`}>
         <div className="max-w-7xl mx-auto flex justify-between items-center">
           <div className="flex items-center gap-2 overflow-hidden">
-            <span className="bg-brand-red text-white text-[9px] font-display font-black uppercase px-2 py-0.5 rounded tracking-wider shrink-0">
-              FIRSAT
+            <span className={`${newYearActive ? 'bg-gradient-to-r from-brand-red to-amber-600 ring-1 ring-amber-300/40' : 'bg-brand-red'} text-white text-[9px] font-display font-black uppercase px-2 py-0.5 rounded tracking-wider shrink-0`}>
+              {newYearActive ? 'YILBAŞI' : 'FIRSAT'}
             </span>
             <Link href="/kampanyalar" className="truncate hover:text-amber-300 transition-colors font-medium">
               {announcementCoupon ? (
@@ -174,7 +208,9 @@ export default function Navbar() {
       </div>
 
       {/* Main Navbar */}
-      <div className="max-w-7xl mx-auto px-4 py-4 md:py-5 flex items-center justify-between gap-4 md:gap-8">
+      <div className="relative overflow-x-clip">
+        {newYearActive && <NewYearHeaderFrostCorners />}
+        <div className="max-w-7xl mx-auto px-4 py-4 md:py-5 flex items-center justify-between gap-4 md:gap-8 relative">
         
         {/* Mobile Menu Button & Logo */}
         <div className="flex items-center gap-4">
@@ -186,7 +222,8 @@ export default function Navbar() {
             {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
 
-          <Link href="/" className="shrink-0">
+          <Link href="/" className="shrink-0 relative inline-flex items-center">
+            {newYearActive && <NewYearSantaHat />}
             <Image 
               src="/logo.png" 
               alt="sescim.com" 
@@ -226,6 +263,7 @@ export default function Navbar() {
 
           <CartIcon />
         </div>
+        </div>
       </div>
 
       {/* Mobil Kalıcı Arama Çubuğu */}
@@ -242,13 +280,14 @@ export default function Navbar() {
       />
 
       {/* Bottom Navbar (Categories) - Desktop */}
-      <div className="border-t border-slate-200 hidden md:block bg-white shadow-sm relative z-40">
+      <div className={`border-t ${newYearActive ? 'border-amber-200/70 bg-gradient-to-r from-white via-[#fffdf8] to-white' : 'border-slate-200 bg-white'} hidden md:block shadow-sm relative z-40`}>
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex items-center justify-between">
             {/* Left: Mega Menu Trigger & Keşfet Button */}
             <div className="flex items-center">
               <div className="relative group">
-                <Link href="/urunler" className="flex items-center gap-2 bg-brand-red text-white px-5 py-3.5 font-semibold hover:bg-brand-red/90 transition-colors">
+                <Link href="/urunler" className="relative flex items-center gap-2 bg-brand-red text-white px-5 py-3.5 font-semibold hover:bg-brand-red/90 transition-colors">
+                  {newYearActive && <NewYearSnowCap />}
                   <Menu size={20} />
                   <span>Tüm Kategoriler</span>
                 </Link>
@@ -342,9 +381,9 @@ export default function Navbar() {
                 <Sparkles size={16} className="text-amber-500 group-hover/link:animate-pulse" />
                 Sescim Haftası
               </Link>
-              <Link href="/kampanyalar" className="flex items-center gap-2 font-semibold text-[13px] lg:text-[14px] text-slate-700 hover:text-brand-red transition-all duration-200 group/link">
+              <Link href="/kampanyalar" className={`flex items-center gap-2 font-semibold text-[13px] lg:text-[14px] transition-all duration-200 group/link ${newYearActive ? 'text-brand-red bg-gradient-to-r from-red-50 to-amber-50 border border-amber-200/80 px-3 py-1 rounded-full hover:border-brand-red/50 shadow-2xs' : 'text-slate-700 hover:text-brand-red'}`}>
                 <Gift size={16} className="text-brand-red group-hover/link:-translate-y-0.5 transition-transform" />
-                Kampanyalar
+                {newYearActive ? 'Yılbaşı Kampanyaları' : 'Kampanyalar'}
               </Link>
               <Link href="/yeni-gelenler" className="flex items-center gap-2 font-semibold text-[13px] lg:text-[14px] text-slate-700 hover:text-brand-red transition-all duration-200 group/link">
                 <Zap size={16} className="text-blue-500 group-hover/link:rotate-12 transition-transform" />
@@ -362,6 +401,9 @@ export default function Navbar() {
           </div>
         </div>
       </div>
+
+      {/* Yılbaşı Teması: Navbar alt kenarında ince parıldayan ışık zinciri (hem mobilde hem masaüstünde) */}
+      {newYearActive && <NewYearFairyLights />}
     </header>
   )
 }

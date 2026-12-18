@@ -1,7 +1,8 @@
 import { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ArrowRight, ShieldCheck, Tag, Flame, Sparkles, Clock } from 'lucide-react'
+import { ArrowRight, ShieldCheck, Tag, Flame, Sparkles, Clock, Snowflake } from 'lucide-react'
+import { isNewYearCampaignMeta, isNewYearThemeEnabled } from '@/lib/seasonal-theme'
 import { createAkdagServerClient } from '@/lib/supabase-akdag'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { LIGHT_PRODUCT_FIELDS } from '@/lib/product-queries'
@@ -149,7 +150,12 @@ export default async function KampanyaSlugPage({ params }: { params: { slug: str
   const theme = primaryMeta
     ? BADGE_COLOR_THEMES[primaryMeta.rozet_rengi] || BADGE_COLOR_THEMES.black
     : BADGE_COLOR_THEMES.black
-  const isDarkHero = !primaryMeta || primaryMeta.rozet_rengi === 'black'
+  const isNewYearHero =
+    isNewYearThemeEnabled() &&
+    (isNewYearCampaignMeta(primaryMeta) ||
+      normalizedSlug.includes('yilbasi') ||
+      normalizedSlug.includes('yeni-yil'))
+  const isDarkHero = !primaryMeta || primaryMeta.rozet_rengi === 'black' || isNewYearHero
   const campaignTitle = primaryMeta?.kampanya_adi || normalizedSlug.replace(/-/g, ' ').toUpperCase()
 
   return (
@@ -170,12 +176,21 @@ export default async function KampanyaSlugPage({ params }: { params: { slug: str
 
         {/* Kampanya Hero Banner */}
         <div
-          className={`rounded-2xl border p-6 sm:p-8 mb-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 ${
-            isDarkHero
-              ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white border-amber-400/30'
-              : `${theme.bannerBg} ${theme.bannerBorder}`
+          className={`relative overflow-hidden rounded-2xl border p-6 sm:p-8 mb-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 ${
+            isNewYearHero
+              ? 'bg-gradient-to-br from-[#0b1324] via-[#132238] to-[#240f17] text-white border-amber-300/35 shadow-xl'
+              : isDarkHero
+                ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white border-amber-400/30'
+                : `${theme.bannerBg} ${theme.bannerBorder}`
           }`}
         >
+          {isNewYearHero && (
+            <Snowflake
+              aria-hidden="true"
+              size={110}
+              className="pointer-events-none select-none absolute -right-6 -top-6 text-sky-200/[0.07] rotate-12"
+            />
+          )}
           <div className="space-y-2.5 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
               {primaryMeta ? (

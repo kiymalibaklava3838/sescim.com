@@ -1,0 +1,138 @@
+/* ==========================================================================
+   Sescim.com — Zarif & Premium Yılbaşı Teması (Tamamen İzole & Geri Alınabilir)
+   Tüm kurallar `html.theme-new-year` ve `.ny-*` kapsamındadır.
+   NEW_YEAR_THEME_ENABLED = false yapıldığında hiçbir stil uygulanmaz.
+   ========================================================================== */
+
+.ny-ribbon {
+  background:
+    radial-gradient(circle at 14% 45%, rgba(245, 208, 122, 0.16), transparent 28%),
+    radial-gradient(circle at 86% 50%, rgba(218, 41, 28, 0.18), transparent 28%),
+    linear-gradient(95deg, #0b1324 0%, #132238 45%, #1d111a 78%, #0e1f1c 100%);
+  position: relative;
+  overflow: hidden;
+  z-index: 40;
+}
+
+.ny-ribbon::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(218, 41, 28, 0.35) 0%,
+    rgba(245, 208, 122, 0.7) 25%,
+    rgba(52, 211, 153, 0.45) 50%,
+    rgba(245, 208, 122, 0.7) 75%,
+    rgba(218, 41, 28, 0.35) 100%
+  );
+  pointer-events: none;
+}
+
+.ny-gold-pill {
+  background: linear-gradient(135deg, rgba(245, 208, 122, 0.18), rgba(218, 41, 28, 0.22));
+  border: 1px solid rgba(245, 208, 122, 0.4);
+  color: #fde68a;
+}
+
+/* Zarif Işık Zinciri (Fairy Lights) — GPU dostu sadece opacity animasyonu */
+@keyframes nyTwinkleA {
+  0%, 100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+@keyframes nyTwinkleB {
+  0%, 100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.98;
+  }
+}
+
+@keyframes nyTwinkleC {
+  0%, 100% {
+    opacity: 0.85;
+  }
+  35% {
+    opacity: 0.38;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+
+.ny-bulb-a {
+  animation: nyTwinkleA 2.8s ease-in-out infinite;
+}
+
+.ny-bulb-b {
+  animation: nyTwinkleB 3.4s ease-in-out infinite;
+}
+
+.ny-bulb-c {
+  animation: nyTwinkleC 2.4s ease-in-out infinite;
+}
+
+/* Mevcut site iskeletine dokunmadan sadece zarif yılbaşı vurguları */
+html.theme-new-year header {
+  border-bottom-color: rgba(217, 167, 74, 0.38);
+}
+
+html.theme-new-year footer {
+  position: relative;
+  border-top-color: transparent;
+}
+
+html.theme-new-year footer::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    #da291c 0%,
+    #e5b95c 26%,
+    #15803d 50%,
+    #e5b95c 74%,
+    #da291c 100%
+  );
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+html.theme-new-year footer > div:first-child {
+  background: linear-gradient(135deg, #f8fafc 0%, #fffaf2 52%, #f2f8ff 100%);
+}
+
+html.theme-new-year nav.fixed.bottom-0 {
+  border-top-color: rgba(217, 167, 74, 0.45);
+}
+
+html.theme-new-year .btn-primary:hover {
+  box-shadow: 0 6px 20px -4px rgba(218, 41, 28, 0.38), 0 0 0 1px rgba(245, 208, 122, 0.45);
+}
+
+html.theme-new-year ::selection {
+  background: rgba(218, 41, 28, 0.22);
+  color: #0f172a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-bulb-a,
+  .ny-bulb-b,
+  .ny-bulb-c {
+    animation: none !important;
+    opacity: 0.85;
+  }
+}

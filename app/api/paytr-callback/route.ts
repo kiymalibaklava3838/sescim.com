@@ -379,7 +379,7 @@ export async function POST(req: NextRequest) {
             }
 
             try {
-              await deductSescimStock(db, { id: k.urun_id }, Number(k.adet))
+              await deductSescimStock(db, { id: k.urun_id }, Number(k.adet), siparis.siparis_no)
             } catch (stokErr: any) {
               console.error(`[paytr-callback] Ürün stok düşürme hatası (${k.urun_adi}):`, stokErr.message)
               // Başarısız kalemin bayrağını geri al ki sonraki denemede işlensin

@@ -3,9 +3,14 @@
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
 import { createAkdagBrowserClient } from '@/lib/supabase-akdag'
-import { Zap, Tag, Plus, Trash2, Loader2, Check, Clock, AlertCircle, Search, ShieldCheck, Box, Sparkles, Palette, Eye, Copy, ExternalLink, Link2, Pencil, X } from 'lucide-react'
+import { Zap, Tag, Plus, Trash2, Loader2, Check, Clock, AlertCircle, Search, ShieldCheck, Box, Sparkles, Palette, Eye, Copy, ExternalLink, Link2, Pencil, X, Gift, Snowflake } from 'lucide-react'
 import { dovizToTL, DEFAULT_KUR, type KurData } from '@/lib/kur'
 import CampaignBadge, { CampaignIcon } from '@/components/CampaignBadge'
+import {
+  getNewYearCampaignDefaultEnd,
+  isNewYearCampaignMeta,
+  isNewYearThemeEnabled,
+} from '@/lib/seasonal-theme'
 import {
   BADGE_COLOR_THEMES,
   CUSTOM_CAMPAIGN_PRESETS,
@@ -75,7 +80,8 @@ export default function AdminFirsatYonetimi() {
   const [indirimliFiyat, setIndirimliFiyat] = useState('')
   const [baslangic, setBaslangic] = useState('')
   const [bitis, setBitis] = useState('')
-  const [listFilter, setListFilter] = useState<'tumu' | 'sescim_haftasi' | 'ozel'>('tumu')
+  const [listFilter, setListFilter] = useState<'tumu' | 'sescim_haftasi' | 'yilbasi' | 'ozel'>('tumu')
+  const newYearActive = isNewYearThemeEnabled()
 
   // Form states - Kampanya Tipi & Özelleştirilebilir Rozet
   const [kampanyaTipi, setKampanyaTipi] = useState<CampaignType>('sescim_haftasi')
@@ -86,6 +92,30 @@ export default function AdminFirsatYonetimi() {
   const [yuzdeGoster, setYuzdeGoster] = useState(true)
   const [urunSayfasindaSayac, setUrunSayfasindaSayac] = useState(true)
   const [vurguMetni, setVurguMetni] = useState("Kara Cuma'ya özel sınırlı stoklu büyük indirim!")
+
+  const isSelectedNewYear =
+    kampanyaTipi === 'ozel' &&
+    isNewYearCampaignMeta({
+      kampanya_tipi: 'ozel',
+      kampanya_adi: kampanyaAdi,
+      kampanya_slug: slugifyCampaign(kampanyaAdi),
+      rozet_metni: rozetMetni,
+    })
+
+  const selectNewYearCampaignPreset = () => {
+    const preset = CUSTOM_CAMPAIGN_PRESETS.find((p) => p.key === 'yilbasi')
+    setKampanyaTipi('ozel')
+    setKampanyaAdi(preset?.meta.kampanya_adi || 'Yılbaşı İndirimi')
+    setRozetMetni(preset?.meta.rozet_metni || 'YILBAŞI ÖZEL')
+    setRozetRengi(preset?.meta.rozet_rengi || 'red')
+    setRozetIkonu(preset?.meta.rozet_ikonu || 'gift')
+    setYuzdeGoster(true)
+    setUrunSayfasindaSayac(true)
+    setVurguMetni(preset?.meta.vurgu_metni || 'Yılbaşına özel avantajlı fiyat fırsatı!')
+    if (!bitis) {
+      setBitis(toDateTimeLocal(getNewYearCampaignDefaultEnd()))
+    }
+  }
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [editingFirsat, setEditingFirsat] = useState<Firsat | null>(null)
   const [editMeta, setEditMeta] = useState<FlashCampaignMeta>({ ...DEFAULT_SESCIM_HAFTASI_META })
@@ -545,7 +575,7 @@ export default function AdminFirsatYonetimi() {
                 <label className="font-display text-xs tracking-widest uppercase text-slate-700 font-bold block">
                   1. İndirim Kampanya Tipini Seçin
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 ${newYearActive ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
                   <button
                     type="button"
                     onClick={() => setKampanyaTipi('sescim_haftasi')}
@@ -568,16 +598,75 @@ export default function AdminFirsatYonetimi() {
                     </div>
                   </button>
 
+                  {newYearActive && (
+                    <button
+                      type="button"
+                      onClick={selectNewYearCampaignPreset}
+                      className={`text-left p-4 rounded-xl border-2 transition-all flex items-start gap-3 relative overflow-hidden ${
+                        isSelectedNewYear
+                          ? 'border-amber-500 bg-gradient-to-br from-[#1a0d14] via-[#121e33] to-[#0d221c] text-white shadow-md'
+                          : 'border-amber-200 bg-gradient-to-br from-amber-50/70 via-white to-red-50/50 hover:border-amber-400'
+                      }`}
+                    >
+                      <div
+                        className={`p-2 rounded-lg shrink-0 ${
+                          isSelectedNewYear
+                            ? 'bg-gradient-to-br from-brand-red to-amber-500 text-white'
+                            : 'bg-red-100 text-brand-red'
+                        }`}
+                      >
+                        <Gift size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`font-display font-black text-xs uppercase tracking-wider ${
+                              isSelectedNewYear ? 'text-amber-300' : 'text-slate-900'
+                            }`}
+                          >
+                            Yılbaşı Kampanyası
+                          </span>
+                          <span
+                            className={`text-[9px] font-display font-bold uppercase px-1.5 py-0.5 rounded ${
+                              isSelectedNewYear
+                                ? 'bg-amber-400/20 text-amber-200 border border-amber-300/30'
+                                : 'bg-brand-red/10 text-brand-red'
+                            }`}
+                          >
+                            Vitrin
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[11px] mt-1 leading-relaxed ${
+                            isSelectedNewYear ? 'text-slate-200' : 'text-slate-600'
+                          }`}
+                        >
+                          Doğrudan <strong>/kampanyalar</strong> Yılbaşı vitrininde ve ürün rozetinde gösterilir.
+                        </p>
+                      </div>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => setKampanyaTipi('ozel')}
+                    onClick={() => {
+                      setKampanyaTipi('ozel')
+                      if (isSelectedNewYear) {
+                        const kc = CUSTOM_CAMPAIGN_PRESETS[0]
+                        setKampanyaAdi(kc.meta.kampanya_adi)
+                        setRozetMetni(kc.meta.rozet_metni)
+                        setRozetRengi(kc.meta.rozet_rengi)
+                        setRozetIkonu(kc.meta.rozet_ikonu)
+                        setVurguMetni(kc.meta.vurgu_metni || '')
+                      }
+                    }}
                     className={`text-left p-4 rounded-xl border-2 transition-all flex items-start gap-3 ${
-                      kampanyaTipi === 'ozel'
+                      kampanyaTipi === 'ozel' && !isSelectedNewYear
                         ? 'border-slate-900 bg-slate-900/5 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className={`p-2 rounded-lg shrink-0 ${kampanyaTipi === 'ozel' ? 'bg-slate-900 text-amber-300' : 'bg-slate-100 text-slate-500'}`}>
+                    <div className={`p-2 rounded-lg shrink-0 ${kampanyaTipi === 'ozel' && !isSelectedNewYear ? 'bg-slate-900 text-amber-300' : 'bg-slate-100 text-slate-500'}`}>
                       <Sparkles size={18} />
                     </div>
                     <div className="min-w-0">
@@ -585,11 +674,31 @@ export default function AdminFirsatYonetimi() {
                         Özelleştirilebilir Kampanya
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                        <strong>Sescim Haftası&apos;na eklenmez.</strong> Kara Cuma, Yılbaşı vb. özel rozetle katalogda indirimli görünür.
+                        <strong>Sescim Haftası&apos;na eklenmez.</strong> Kara Cuma, Sezon vb. özel rozetle katalogda indirimli görünür.
                       </p>
                     </div>
                   </button>
                 </div>
+
+                {/* Yılbaşı Kampanyası Seçili Bilgi Şeridi */}
+                {newYearActive && isSelectedNewYear && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-50 via-red-50/70 to-emerald-50/70 border border-amber-300/70 text-xs text-slate-800">
+                    <div className="flex items-center gap-2">
+                      <Snowflake size={15} className="text-brand-red shrink-0" />
+                      <span>
+                        <strong>Yılbaşı Kampanyası Aktif:</strong> Bu ürün kaydedildiği anda <strong>/kampanyalar</strong> sayfasındaki Yılbaşı Ürünleri vitrininde otomatik yayınlanır.
+                      </span>
+                    </div>
+                    <a
+                      href="/kampanyalar"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 inline-flex items-center gap-1 text-[11px] font-display font-bold uppercase tracking-wider text-brand-red hover:underline"
+                    >
+                      Sayfayı Gör <ExternalLink size={11} />
+                    </a>
+                  </div>
+                )}
 
                 {/* Özelleştirilebilir Kampanya Ayarları */}
                 {kampanyaTipi === 'ozel' && (
@@ -693,6 +802,7 @@ export default function AdminFirsatYonetimi() {
                             { key: 'sparkles', label: 'Yıldız' },
                             { key: 'percent', label: 'Yüzde' },
                             { key: 'gift', label: 'Hediye' },
+                            { key: 'snowflake', label: 'Kar' },
                             { key: 'none', label: 'İkonsuz' },
                           ] as { key: BadgeIconKey; label: string }[]).map((ic) => (
                             <button
@@ -992,7 +1102,16 @@ export default function AdminFirsatYonetimi() {
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <label className="font-display text-xs tracking-widest uppercase text-slate-500 block">Bitiş Tarihi (Geri Sayım)</label>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {newYearActive && isSelectedNewYear && (
+                          <button
+                            type="button"
+                            onClick={() => setBitis(toDateTimeLocal(getNewYearCampaignDefaultEnd()))}
+                            className="text-[10px] px-2 py-0.5 rounded bg-brand-red/10 hover:bg-brand-red text-brand-red hover:text-white font-bold transition-colors"
+                          >
+                            Yılbaşı Sonu
+                          </button>
+                        )}
                         <button type="button" onClick={() => setDurationHours(24)} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors">+24 Sa</button>
                         <button type="button" onClick={() => setDurationHours(72)} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors">+3 Gün</button>
                         <button type="button" onClick={() => setDurationHours(168)} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition-colors">+7 Gün</button>
@@ -1052,6 +1171,14 @@ export default function AdminFirsatYonetimi() {
                 key: 'sescim_haftasi',
                 label: `Sescim Haftası (${firsatlar.filter((f) => (f.kampanya?.kampanya_tipi || 'sescim_haftasi') === 'sescim_haftasi').length})`,
               },
+              ...(newYearActive
+                ? [
+                    {
+                      key: 'yilbasi',
+                      label: `Yılbaşı Kampanyası (${firsatlar.filter((f) => isNewYearCampaignMeta(f.kampanya)).length})`,
+                    },
+                  ]
+                : []),
               {
                 key: 'ozel',
                 label: `Özel Kampanyalar (${firsatlar.filter((f) => f.kampanya?.kampanya_tipi === 'ozel').length})`,
@@ -1063,8 +1190,12 @@ export default function AdminFirsatYonetimi() {
                 onClick={() => setListFilter(tab.key as any)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-display font-bold uppercase tracking-wider transition-all ${
                   listFilter === tab.key
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
+                    ? tab.key === 'yilbasi'
+                      ? 'bg-gradient-to-r from-[#1a0d14] via-[#121e33] to-brand-red text-amber-300 shadow-xs'
+                      : 'bg-slate-900 text-white shadow-xs'
+                    : tab.key === 'yilbasi'
+                      ? 'bg-amber-50 border border-amber-300 text-brand-red hover:border-brand-red'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
                 }`}
               >
                 {tab.label}
@@ -1077,6 +1208,7 @@ export default function AdminFirsatYonetimi() {
             .filter((f) => {
               const tip = f.kampanya?.kampanya_tipi || 'sescim_haftasi'
               if (listFilter === 'tumu') return true
+              if (listFilter === 'yilbasi') return isNewYearCampaignMeta(f.kampanya)
               return tip === listFilter
             })
             .map(firsat => {
@@ -1100,6 +1232,11 @@ export default function AdminFirsatYonetimi() {
                   <div className="flex justify-between items-start gap-2 mb-3 flex-wrap">
                     <div className="flex items-center gap-2 flex-wrap">
                       <CampaignBadge kampanya={kampanyaMeta} discountPercent={indirimOrani} size="xs" />
+                      {newYearActive && isNewYearCampaignMeta(kampanyaMeta) && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-display font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-800">
+                          <Snowflake size={10} className="text-brand-red" /> /kampanyalar Vitrinde
+                        </span>
+                      )}
                       <span className="text-[10px] font-semibold text-slate-500">
                         {kampanyaMeta.kampanya_tipi === 'sescim_haftasi'
                           ? 'Sescim Haftası Vitrini'
@@ -1415,7 +1552,7 @@ export default function AdminFirsatYonetimi() {
                     Rozet İkonu
                   </label>
                   <div className="flex flex-wrap gap-1.5">
-                    {(['flame', 'zap', 'tag', 'sparkles', 'percent', 'gift', 'none'] as BadgeIconKey[]).map((ik) => (
+                    {(['flame', 'zap', 'tag', 'sparkles', 'percent', 'gift', 'snowflake', 'none'] as BadgeIconKey[]).map((ik) => (
                       <button
                         key={ik}
                         type="button"

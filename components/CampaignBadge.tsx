@@ -1,6 +1,6 @@
 'use client'
 
-import { Zap, Flame, Tag, Sparkles, Percent, Gift } from 'lucide-react'
+import { Zap, Flame, Tag, Sparkles, Percent, Gift, Snowflake } from 'lucide-react'
 import { BADGE_COLOR_THEMES, type BadgeIconKey, type FlashCampaignMeta } from '@/lib/flash-campaign'
 
 export function CampaignIcon({ icon, size = 11 }: { icon: BadgeIconKey; size?: number }) {
@@ -17,6 +17,8 @@ export function CampaignIcon({ icon, size = 11 }: { icon: BadgeIconKey; size?: n
       return <Percent size={size} strokeWidth={3} className="shrink-0" />
     case 'gift':
       return <Gift size={size} className="shrink-0" />
+    case 'snowflake':
+      return <Snowflake size={size} className="shrink-0" />
     default:
       return null
   }

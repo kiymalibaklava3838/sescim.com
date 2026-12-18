@@ -2,7 +2,7 @@
 
 import { useCartStore } from '@/store/useCartStore'
 import { getCart, removeFromCart, updateQty, getCartTotal, getCartItemKey, type CartItem } from '@/lib/cart'
-import { X, Trash2, ShoppingBag, Plus, Minus, ArrowRight } from 'lucide-react'
+import { X, Trash2, ShoppingBag, Plus, Minus, ArrowRight, Gift, Sparkles, Snowflake } from 'lucide-react'
 import Link from 'next/link'
 import Image from 'next/image'
 import SafeProductImage from './SafeProductImage'
@@ -11,9 +11,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { createPortal } from 'react-dom'
 import CartCrossSell from './CartCrossSell'
 import FreeShippingBar from './FreeShippingBar'
+import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
 
 export default function CartDrawer() {
   const { isDrawerOpen, toggleDrawer } = useCartStore()
+  const newYearActive = isNewYearThemeEnabled()
   const [items, setItems] = useState<CartItem[]>([])
   const [mounted, setMounted] = useState(false)
 
@@ -78,37 +80,82 @@ export default function CartDrawer() {
             aria-label="Sepetim"
           >
             {/* Header */}
-            <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-slate-200">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-brand-red/10 flex items-center justify-center text-brand-red">
-                  <ShoppingBag size={18} />
+            <div className={`shrink-0 relative overflow-hidden flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b ${
+              newYearActive
+                ? 'bg-gradient-to-r from-[#1a0d14] via-[#121e33] to-[#0d221c] border-amber-400/35 text-white'
+                : 'bg-white border-slate-200'
+            }`}>
+              {newYearActive && (
+                <Snowflake
+                  size={56}
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute -right-3 -top-3 text-sky-200/10 rotate-12"
+                />
+              )}
+              <div className="flex items-center gap-2.5 relative z-10">
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                  newYearActive
+                    ? 'bg-amber-400/15 border border-amber-300/35 text-amber-300'
+                    : 'bg-brand-red/10 text-brand-red'
+                }`}>
+                  {newYearActive ? <Gift size={17} /> : <ShoppingBag size={18} />}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="font-display font-black text-base sm:text-lg text-slate-800 uppercase tracking-wide">Sepetim</span>
-                  <span className="bg-brand-red text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                  <span className={`font-display font-black text-base sm:text-lg uppercase tracking-wide ${
+                    newYearActive ? 'text-white' : 'text-slate-800'
+                  }`}>Sepetim</span>
+                  <span className={`text-white text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    newYearActive
+                      ? 'bg-gradient-to-r from-brand-red to-amber-600 ring-1 ring-amber-300/40'
+                      : 'bg-brand-red'
+                  }`}>
                     {items.reduce((acc, item) => acc + item.adet, 0)} Ürün
                   </span>
                 </div>
               </div>
               <button 
                 onClick={toggleDrawer}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                className={`p-1.5 rounded-lg transition-colors relative z-10 ${
+                  newYearActive
+                    ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                    : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                }`}
                 aria-label="Sepeti Kapat"
               >
                 <X size={22} />
               </button>
             </div>
 
+            {/* Yılbaşı Zarif Bilgi Şeridi (Sadece görsel) */}
+            {newYearActive && (
+              <div className="shrink-0 bg-gradient-to-r from-amber-50/90 via-red-50/45 to-emerald-50/60 border-b border-amber-200/70 px-4 sm:px-6 py-2 flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-700">
+                <Sparkles size={13} className="text-amber-500 shrink-0" />
+                <span>Mutlu Yıllar! Tüm siparişleriniz özenli paketleme ile hızlı kargoda.</span>
+              </div>
+            )}
+
             {/* Scrollable Content */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
               {items.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 py-16 space-y-4">
-                  <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center">
-                    <ShoppingBag size={32} className="opacity-40 text-slate-500" />
+                  <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
+                    newYearActive
+                      ? 'bg-gradient-to-br from-red-50 via-amber-50 to-sky-50 border border-amber-200/80 shadow-xs'
+                      : 'bg-slate-100'
+                  }`}>
+                    {newYearActive ? (
+                      <Gift size={30} className="text-brand-red/75" />
+                    ) : (
+                      <ShoppingBag size={32} className="opacity-40 text-slate-500" />
+                    )}
                   </div>
                   <div className="text-center px-4">
                     <p className="font-display font-bold text-slate-700 text-base">Sepetiniz şu an boş</p>
-                    <p className="font-body text-xs text-slate-400 mt-1">İlham veren setleri ve ürünleri keşfetmeye başlayın.</p>
+                    <p className="font-body text-xs text-slate-400 mt-1">
+                      {newYearActive
+                        ? 'Yeni yıl fırsatlarını ve ilham veren setleri keşfetmeye başlayın.'
+                        : 'İlham veren setleri ve ürünleri keşfetmeye başlayın.'}
+                    </p>
                   </div>
                   <button 
                     onClick={toggleDrawer}
@@ -222,7 +269,9 @@ export default function CartDrawer() {
 
             {/* Footer */}
             {items.length > 0 && (
-              <div className="shrink-0 bg-white border-t border-slate-200 p-4 sm:p-5 space-y-3 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+              <div className={`shrink-0 border-t p-4 sm:p-5 space-y-3 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)] ${
+                newYearActive ? 'bg-gradient-to-b from-[#fffdf9] to-white border-amber-200/80' : 'bg-white border-slate-200'
+              }`}>
                 {/* Kargo Bedava Barı */}
                 <FreeShippingBar total={subtotal} />
 

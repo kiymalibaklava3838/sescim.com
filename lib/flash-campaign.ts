@@ -11,7 +11,7 @@ export type BadgeColorKey =
   | 'blue'
   | 'gold'
 
-export type BadgeIconKey = 'zap' | 'flame' | 'tag' | 'sparkles' | 'percent' | 'gift' | 'none'
+export type BadgeIconKey = 'zap' | 'flame' | 'tag' | 'sparkles' | 'percent' | 'gift' | 'snowflake' | 'none'
 
 export interface FlashCampaignMeta {
   kampanya_tipi: CampaignType
@@ -211,7 +211,7 @@ export function normalizeFlashMeta(raw?: Partial<FlashCampaignMeta> | null): Fla
   }
   const color: BadgeColorKey =
     raw.rozet_rengi && raw.rozet_rengi in BADGE_COLOR_THEMES ? raw.rozet_rengi : 'black'
-  const validIcons: BadgeIconKey[] = ['zap', 'flame', 'tag', 'sparkles', 'percent', 'gift', 'none']
+  const validIcons: BadgeIconKey[] = ['zap', 'flame', 'tag', 'sparkles', 'percent', 'gift', 'snowflake', 'none']
   const icon: BadgeIconKey =
     raw.rozet_ikonu && validIcons.includes(raw.rozet_ikonu) ? raw.rozet_ikonu : 'flame'
 

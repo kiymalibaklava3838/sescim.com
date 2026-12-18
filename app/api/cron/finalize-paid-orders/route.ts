@@ -81,7 +81,7 @@ async function handleFinalizePaidOrders(req: NextRequest) {
           if (!got || got.length === 0) continue
 
           try {
-            await deductSescimStock(db, { id: k.urun_id }, Number(k.adet))
+            await deductSescimStock(db, { id: k.urun_id }, Number(k.adet), siparis.siparis_no)
           } catch (stokErr: any) {
             allItemsDone = false
             console.error(`[cron/finalize-paid-orders] Stok düşürme hatası (${k.urun_adi}):`, stokErr.message)

@@ -7,6 +7,8 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import MobileBottomNav from '@/components/MobileBottomNav'
 import RouteProgressBar from '@/components/RouteProgressBar'
+import NewYearTheme from '@/components/NewYearTheme'
+import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
 import dynamic from 'next/dynamic'
 import { getSiteUrl } from '@/lib/site-url'
 
@@ -284,6 +286,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteNavigationJsonLd) }}
         />
+        {isNewYearThemeEnabled() && <NewYearTheme />}
         <Navbar />
         <CartDrawer />
         <CartToast />

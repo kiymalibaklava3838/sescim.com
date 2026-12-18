@@ -123,7 +123,7 @@ export async function updateOrderStatus(
   // 1. Mevcut sipariş verilerini oku
   const { data: siparis, error: getErr } = await db
     .from('siparisler')
-    .select('id, siparis_no, user_id, kupon_kodu, email, ad_soyad, durum, odeme_durumu, kargo_takip_no, kargo_firmasi, notlar')
+    .select('id, siparis_no, user_id, kupon_kodu, email, ad_soyad, durum, odeme_durumu, stok_dusuldu, kargo_takip_no, kargo_firmasi, notlar')
     .eq('id', orderId)
     .maybeSingle()
 
@@ -173,21 +173,101 @@ export async function updateOrderStatus(
     }
   }
 
-  // 3. Stok Yönetimi
+  // 3. Güncelleme Verisi ve Denetim Kaydı (Audit Log)
+  const updateData: Record<string, any> = {
+    updated_at: new Date().toISOString(),
+  }
+
+  if (isStatusChanging) updateData.durum = newStatus
+  if (params.odeme_durumu !== undefined) updateData.odeme_durumu = params.odeme_durumu
+  if (params.kargo_takip_no !== undefined) updateData.kargo_takip_no = params.kargo_takip_no
+  if (params.kargo_firmasi !== undefined) updateData.kargo_firmasi = params.kargo_firmasi
+
+  const dateStr = new Date().toLocaleString('tr-TR')
+  const auditParts: string[] = []
+
+  if (isStatusChanging) {
+    auditParts.push(`Durum: ${oldStatus} ➔ ${newStatus}`)
+  }
+  if (isPaymentChanging) {
+    auditParts.push(`Ödeme: ${siparis.odeme_durumu || '-'} ➔ ${params.odeme_durumu}`)
+  }
+  if (isTrackingChanging && params.kargo_takip_no) {
+    auditParts.push(`Takip No: ${params.kargo_takip_no}`)
+  }
+  if (params.auditNote) {
+    auditParts.push(params.auditNote)
+  }
+
+  if (auditParts.length > 0) {
+    const auditLine = `[${dateStr}] ${auditParts.join(' | ')} (${params.updatedBy || 'Sistem'})`
+    updateData.notlar = siparis.notlar ? `${siparis.notlar}\n${auditLine}` : auditLine
+  }
+
+  // 4. Atomik Güncelleme (Koşullu Where ile Yarış Koruması — Stok/kupon işlemlerinden ÖNCE!)
+  let query = db.from('siparisler').update(updateData).eq('id', orderId)
+  if (isStatusChanging) {
+    query = query.eq('durum', oldStatus)
+  }
+
+  const { data: updatedRows, error: updErr } = await query.select()
+
+  if (updErr) {
+    console.error('[updateOrderStatus] DB güncelleme hatası:', updErr)
+    return { success: false, statusCode: 500, error: updErr.message }
+  }
+
+  if (isStatusChanging && (!updatedRows || updatedRows.length === 0)) {
+    // Eş zamanlı çakışma (başka bir istek durumu zaten değiştirdi)
+    return {
+      success: false,
+      statusCode: 409,
+      error: 'Çakışma: Sipariş durumu eş zamanlı başka bir işlem tarafından güncellendi.',
+    }
+  }
+
+  const updatedOrder = updatedRows?.[0] || { ...siparis, ...updateData }
+  const targetStatus = (newStatus || oldStatus) as OrderStatus
+
+  // 5. Stok ve Kupon Yönetimi (Yalnızca atomik durum geçişi kazandıktan sonra çalışır)
   if (isStatusChanging) {
     const { data: orderKalemler } = await db
       .from('siparis_kalemleri')
-      .select('urun_id, adet')
+      .select('id, urun_id, adet, stok_dusuldu')
       .eq('siparis_id', orderId)
 
     const items = orderKalemler || []
 
     if (oldStatus !== 'iptal' && newStatus === 'iptal') {
-      // Sipariş iptal ediliyor -> stokları iade et
+      // Sipariş iptal ediliyor -> Yalnızca stoğu gerçekten düşülmüş kalemleri atomik olarak iade et
+      let allRestored = true
+      let anyRestored = false
+
       for (const item of items) {
-        if (item.urun_id && item.adet) {
-          await restoreSescimStock(db, item.urun_id, item.adet)
+        if (!item.urun_id || !item.adet) continue
+
+        const { data: claimed } = await db
+          .from('siparis_kalemleri')
+          .update({ stok_dusuldu: false })
+          .eq('id', item.id)
+          .eq('stok_dusuldu', true)
+          .select('id')
+
+        if (!claimed || claimed.length === 0) continue
+
+        try {
+          await restoreSescimStock(db, item.urun_id, Number(item.adet), siparis.siparis_no)
+          anyRestored = true
+        } catch (restoreErr: any) {
+          allRestored = false
+          console.error(`[updateOrderStatus] Stok iade hatası (sipariş #${siparis.siparis_no}, ürün ${item.urun_id}):`, restoreErr?.message)
+          await db.from('siparis_kalemleri').update({ stok_dusuldu: true }).eq('id', item.id)
         }
+      }
+
+      if (allRestored && (anyRestored || siparis.stok_dusuldu === true)) {
+        await db.from('siparisler').update({ stok_dusuldu: false }).eq('id', orderId)
+        updatedOrder.stok_dusuldu = false
       }
 
       // Kupon kullanımını iade et (Kullanıcı tekrar kullanabilsin, sayaç -1 düşsün)
@@ -226,10 +306,37 @@ export async function updateOrderStatus(
         }
       }
     } else if (oldStatus === 'iptal' && newStatus !== 'iptal') {
-      // İptal edilen sipariş tekrar aktif ediliyor -> stokları düş
-      for (const item of items) {
-        if (item.urun_id && item.adet) {
-          await deductSescimStock(db, { id: item.urun_id }, item.adet)
+      // İptal edilen sipariş tekrar aktif ediliyor -> Yalnızca ödemesi alınmışsa stokları düş
+      const effectivePaymentStatus = params.odeme_durumu ?? siparis.odeme_durumu
+      if (effectivePaymentStatus === 'odendi') {
+        let allDeducted = true
+        let anyDeducted = false
+
+        for (const item of items) {
+          if (!item.urun_id || !item.adet) continue
+
+          const { data: claimed } = await db
+            .from('siparis_kalemleri')
+            .update({ stok_dusuldu: true })
+            .eq('id', item.id)
+            .eq('stok_dusuldu', false)
+            .select('id')
+
+          if (!claimed || claimed.length === 0) continue
+
+          try {
+            await deductSescimStock(db, { id: item.urun_id }, Number(item.adet), siparis.siparis_no)
+            anyDeducted = true
+          } catch (deductErr: any) {
+            allDeducted = false
+            console.error(`[updateOrderStatus] Stok yeniden düşüm hatası (sipariş #${siparis.siparis_no}, ürün ${item.urun_id}):`, deductErr?.message)
+            await db.from('siparis_kalemleri').update({ stok_dusuldu: false }).eq('id', item.id)
+          }
+        }
+
+        if (allDeducted && (anyDeducted || items.length > 0)) {
+          await db.from('siparisler').update({ stok_dusuldu: true }).eq('id', orderId)
+          updatedOrder.stok_dusuldu = true
         }
       }
 
@@ -267,62 +374,6 @@ export async function updateOrderStatus(
       }
     }
   }
-
-  // 4. Güncelleme Verisi ve Denetim Kaydı (Audit Log)
-  const updateData: Record<string, any> = {
-    updated_at: new Date().toISOString(),
-  }
-
-  if (isStatusChanging) updateData.durum = newStatus
-  if (params.odeme_durumu !== undefined) updateData.odeme_durumu = params.odeme_durumu
-  if (params.kargo_takip_no !== undefined) updateData.kargo_takip_no = params.kargo_takip_no
-  if (params.kargo_firmasi !== undefined) updateData.kargo_firmasi = params.kargo_firmasi
-
-  const dateStr = new Date().toLocaleString('tr-TR')
-  const auditParts: string[] = []
-
-  if (isStatusChanging) {
-    auditParts.push(`Durum: ${oldStatus} ➔ ${newStatus}`)
-  }
-  if (isPaymentChanging) {
-    auditParts.push(`Ödeme: ${siparis.odeme_durumu || '-'} ➔ ${params.odeme_durumu}`)
-  }
-  if (isTrackingChanging && params.kargo_takip_no) {
-    auditParts.push(`Takip No: ${params.kargo_takip_no}`)
-  }
-  if (params.auditNote) {
-    auditParts.push(params.auditNote)
-  }
-
-  if (auditParts.length > 0) {
-    const auditLine = `[${dateStr}] ${auditParts.join(' | ')} (${params.updatedBy || 'Sistem'})`
-    updateData.notlar = siparis.notlar ? `${siparis.notlar}\n${auditLine}` : auditLine
-  }
-
-  // 5. Atomik Güncelleme (Koşullu Where ile Yarış Koruması)
-  let query = db.from('siparisler').update(updateData).eq('id', orderId)
-  if (isStatusChanging) {
-    query = query.eq('durum', oldStatus)
-  }
-
-  const { data: updatedRows, error: updErr } = await query.select()
-
-  if (updErr) {
-    console.error('[updateOrderStatus] DB güncelleme hatası:', updErr)
-    return { success: false, statusCode: 500, error: updErr.message }
-  }
-
-  if (isStatusChanging && (!updatedRows || updatedRows.length === 0)) {
-    // Eş zamanlı çakışma (başka bir istek durumu zaten değiştirdi)
-    return {
-      success: false,
-      statusCode: 409,
-      error: 'Çakışma: Sipariş durumu eş zamanlı başka bir işlem tarafından güncellendi.',
-    }
-  }
-
-  const updatedOrder = updatedRows?.[0] || { ...siparis, ...updateData }
-  const targetStatus = (newStatus || oldStatus) as OrderStatus
   let emailSent = false
 
   // 6. Durum Bildirim E-postası (Yalnızca durum değiştiyse ve skipEmail=false ise)

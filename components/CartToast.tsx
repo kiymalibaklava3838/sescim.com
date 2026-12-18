@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Check, ShoppingBag, ArrowRight, X, AlertTriangle } from 'lucide-react'
+import { Check, ShoppingBag, ArrowRight, X, AlertTriangle, Sparkles } from 'lucide-react'
 import SafeProductImage from './SafeProductImage'
 import { useCartStore } from '@/store/useCartStore'
+import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
 
 interface ToastData {
   id: number
@@ -18,6 +19,7 @@ interface ToastData {
 export default function CartToast() {
   const [toast, setToast] = useState<ToastData | null>(null)
   const { toggleDrawer } = useCartStore()
+  const newYearActive = isNewYearThemeEnabled()
 
   useEffect(() => {
     const handleItemAdded = (e: any) => {
@@ -70,7 +72,9 @@ export default function CartToast() {
             className={`pointer-events-auto text-white backdrop-blur-md border rounded-2xl p-3.5 shadow-2xl flex items-center gap-3 ${
               toast.type === 'stock_limit'
                 ? 'bg-amber-950/95 border-amber-500/60'
-                : 'bg-slate-900/95 border-slate-700/80'
+                : newYearActive
+                  ? 'bg-gradient-to-r from-[#1a0d14]/95 via-[#121e33]/95 to-[#0d221c]/95 border-amber-400/40'
+                  : 'bg-slate-900/95 border-slate-700/80'
             }`}
           >
             {/* Görsel veya İkon */}
@@ -107,6 +111,7 @@ export default function CartToast() {
                   <div className="flex items-center gap-1 text-[11px] font-display font-bold uppercase tracking-wider text-emerald-400">
                     <Check size={12} strokeWidth={3} />
                     <span>Sepete Eklendi</span>
+                    {newYearActive && <Sparkles size={11} className="text-amber-300 ml-0.5" />}
                   </div>
                   <p className="text-xs font-display font-bold text-white truncate mt-0.5">
                     {toast.ad}

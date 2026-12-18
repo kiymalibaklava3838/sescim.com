@@ -346,7 +346,7 @@ export async function PUT(req: NextRequest) {
             .update({ is_firsat: updatedMeta.kampanya_tipi === 'sescim_haftasi' })
             .eq('urun_id', urun_id)
         } catch {}
-        triggerCacheRevalidation(slug)
+        triggerCacheRevalidation(slug, updatedMeta.kampanya_slug)
         if (typeof new_status !== 'boolean') {
           return NextResponse.json({ success: true, kampanya: updatedMeta })
         }

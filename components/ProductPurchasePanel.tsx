@@ -38,6 +38,9 @@ interface Props {
     stok_durumu?: string
     stok_adedi?: number | null
     marka?: string | null
+    fiyat_sorunuz?: boolean
+    fiyat_acik?: boolean
+    has_variants?: boolean
   }
 }
 

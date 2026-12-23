@@ -3,7 +3,7 @@ import { ArrowRight, Target, ShieldCheck, HeartPulse, Mic2, Users2, Headphones }
 import { getSiteUrl } from '@/lib/site-url'
 
 export const metadata = {
-  title: 'Hakkımızda | Sescim',
+  title: 'Hakkımızda',
   description: 'sescim.com - Mustafa Akdağ ve Akdağ Elektronik güvencesiyle Türkiye\'nin profesyonel ses, ışık ve müzik teknolojileri e-ticaret platformu.',
   alternates: {
     canonical: `${getSiteUrl()}/hakkimizda`,

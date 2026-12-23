@@ -328,6 +328,13 @@ export async function POST(req: NextRequest) {
           console.log('[paytr-callback] Ödeme zaten başka bir webhook tarafından işlendi, atlanıyor:', merchant_oid)
           return new NextResponse('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } })
         }
+
+        // Ödeme başarıyla tamamlandığında üyenin sunucudaki sepetini temizle (terk edilmiş sepet olarak görünmesin)
+        if (siparis.user_id) {
+          try {
+            await db.from('sepet').delete().eq('user_id', siparis.user_id)
+          } catch {}
+        }
       }
 
       // ───────────────────────────────────────────────────────────────────────

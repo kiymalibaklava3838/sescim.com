@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Hesabım | Sescim',
+  title: 'Hesabım',
   description: 'Siparişleriniz, adres defteriniz ve üyelik bilgileriniz.',
   robots: {
     index: false,

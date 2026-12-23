@@ -17,6 +17,8 @@ interface Props {
     stok_durumu?: string | null
     stok_adedi?: number | null
     marka?: string | null
+    fiyat_sorunuz?: boolean
+    fiyat_acik?: boolean
     has_variants?: boolean
   }
 }
@@ -46,6 +48,8 @@ export default function ProductFavoriteButton({ product }: Props) {
       stok_durumu: product.stok_durumu || undefined,
       stok_adedi: product.stok_adedi ?? null,
       marka: product.marka ?? null,
+      fiyat_sorunuz: product.fiyat_sorunuz,
+      fiyat_acik: product.fiyat_acik,
       has_variants: product.has_variants,
     }
 

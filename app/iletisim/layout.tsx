@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'İletişim & Mağaza Bilgileri | Sescim',
+  title: 'İletişim & Mağaza Bilgileri',
   description: 'Sescim müşteri hizmetleri, mağaza adresi, telefon ve destek formu. Akdağ Elektronik güvencesiyle 7/24 iletişim.',
   alternates: {
     canonical: '/iletisim',

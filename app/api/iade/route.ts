@@ -507,12 +507,19 @@ export async function PATCH(req: NextRequest) {
 
     const normalized = parseDestekRow(updatedRow)
 
-    // İsteğe bağlı: Admin iptal/iade tamamlandığında siparişi iptal edip stok & kuponu iade edebilir
+    // İsteğe bağlı: Admin iptal/iade tamamlandığında siparişi iptal edip ödeme durumunu iade_edildi yaparak stok & kuponu iade edebilir
     if (cancel_order && current.siparis_id && (durum === 'tamamlandi' || durum === 'onaylandi')) {
       try {
+        const { data: existingOrder } = await db
+          .from('siparisler')
+          .select('odeme_durumu')
+          .eq('id', current.siparis_id)
+          .maybeSingle()
+
         await updateOrderStatus({
           orderId: current.siparis_id,
           newStatus: 'iptal',
+          odeme_durumu: existingOrder?.odeme_durumu === 'odendi' ? 'iade_edildi' : undefined,
           auditNote: `${current.iade_kodu} talebi kapsamında sipariş iptal edilip stok ve kupon iade edildi.`,
           updatedBy: 'admin (iade-yonetimi)',
         })

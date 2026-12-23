@@ -2,6 +2,7 @@ import { MetadataRoute } from 'next'
 import { createAkdagServerClient } from '@/lib/supabase-akdag'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { HIERARCHY_DATA } from '@/lib/categories'
+import { getFlashCampaignMetaMap, normalizeFlashMeta } from '@/lib/flash-campaign'
 import { getSiteUrl } from '@/lib/site-url'
 
 // Vercel kotalarını ve sunucu çağrılarını korumak için 24 saat (86400 sn) Edge önbelleği
@@ -81,16 +82,49 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   })
 
-  // 3. Products (Hibrit Akdağ + Sescim)
+  // 3. Products & Active Special Campaigns (Hibrit Akdağ + Sescim)
   const sescimDb = await createServerSupabaseClient()
-  const [akdagRes, sescimRes] = await Promise.all([
+  const nowIso = new Date().toISOString()
+  const [akdagRes, sescimRes, inactivePricingRes, activeFlashRes, flashMetaMap] = await Promise.all([
     supabase.from('urunler').select('id, slug, updated_at').limit(50000),
-    sescimDb ? sescimDb.from('urunler').select('id, slug, updated_at').limit(5000) : Promise.resolve({ data: [] })
+    sescimDb ? sescimDb.from('urunler').select('id, slug, updated_at, sescim_aktif').limit(5000) : Promise.resolve({ data: [] }),
+    sescimDb ? sescimDb.from('sescim_fiyatlar').select('urun_id').eq('sescim_aktif', false).limit(10000) : Promise.resolve({ data: [] }),
+    sescimDb ? sescimDb.from('flas_indirimler').select('id, bitis_tarihi').eq('aktif', true).lte('baslangic_tarihi', nowIso).gt('bitis_tarihi', nowIso) : Promise.resolve({ data: [] }),
+    getFlashCampaignMetaMap().catch(() => ({} as Record<string, any>)),
   ])
 
+  const inactiveIds = new Set<string>()
+  ;(inactivePricingRes.data || []).forEach((row: any) => {
+    if (row?.urun_id) inactiveIds.add(String(row.urun_id))
+  })
+  ;(sescimRes.data || []).forEach((p: any) => {
+    if (p?.id && p.sescim_aktif === false) inactiveIds.add(String(p.id))
+  })
+
+  const campaignSlugMap = new Map<string, string>()
+  ;(activeFlashRes.data || []).forEach((row: any) => {
+    const norm = normalizeFlashMeta(flashMetaMap?.[row.id])
+    if (norm.kampanya_tipi === 'ozel' && norm.kampanya_slug && norm.kampanya_slug !== 'sescim-haftasi') {
+      if (!campaignSlugMap.has(norm.kampanya_slug)) {
+        campaignSlugMap.set(norm.kampanya_slug, row.bitis_tarihi || nowIso)
+      }
+    }
+  })
+
+  const campaignSitemap: MetadataRoute.Sitemap = Array.from(campaignSlugMap.keys()).map((slug) => ({
+    url: `${baseUrl}/kampanya/${slug}`,
+    lastModified: new Date(),
+    changeFrequency: 'daily' as const,
+    priority: 0.80,
+  }))
+
   const slugMap = new Map<string, any>()
-  ;(sescimRes.data || []).forEach((p: any) => { if (p.slug) slugMap.set(p.slug, p) })
-  ;(akdagRes.data || []).forEach((p: any) => { if (p.slug && !slugMap.has(p.slug)) slugMap.set(p.slug, p) })
+  ;(sescimRes.data || []).forEach((p: any) => {
+    if (p.slug && !inactiveIds.has(String(p.id))) slugMap.set(p.slug, p)
+  })
+  ;(akdagRes.data || []).forEach((p: any) => {
+    if (p.slug && !inactiveIds.has(String(p.id)) && !slugMap.has(p.slug)) slugMap.set(p.slug, p)
+  })
   const products = Array.from(slugMap.values())
 
   const productSitemap = products.map((product) => ({
@@ -100,5 +134,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.65,
   }))
 
-  return [...staticPages, ...categorySitemap, ...productSitemap]
+  return [...staticPages, ...campaignSitemap, ...categorySitemap, ...productSitemap]
 }

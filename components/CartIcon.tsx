@@ -5,11 +5,11 @@ import { motion, useAnimation } from 'framer-motion'
 import { useCartStore } from '@/store/useCartStore'
 import { useEffect, useState } from 'react'
 import { getCartCount } from '@/lib/cart'
-import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
+import { useNewYearTheme } from './SeasonalThemeProvider'
 
 export default function CartIcon() {
   const { toggleDrawer } = useCartStore()
-  const newYearActive = isNewYearThemeEnabled()
+  const newYearActive = useNewYearTheme()
   
   // Hydration fix for client side state
   const [mounted, setMounted] = useState(false)

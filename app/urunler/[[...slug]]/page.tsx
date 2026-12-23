@@ -412,7 +412,7 @@ export async function generateMetadata({ params, searchParams }: Props) {
 
   if (searchParams?.marka) {
     const marka = searchParams.marka
-    const rawTitle = `${marka} Fiyatları ve Modelleri | Yetkili Satıcı - Sescim`
+    const rawTitle = `${marka} Fiyatları ve Modelleri | Yetkili Satıcı`
     const description = `Tüm orijinal ${marka} profesyonel ses, sahne ve stüdyo ekipmanları en uygun fiyat, aynı gün kargo ve resmi distribütör garantisiyle Sescim'de.`
     const url = `${baseUrl}/urunler?marka=${encodeURIComponent(marka)}`
     return { 
@@ -427,19 +427,19 @@ export async function generateMetadata({ params, searchParams }: Props) {
         siteName: 'Sescim',
         locale: 'tr_TR',
         type: 'website',
-        images: [{ url: `${baseUrl}/logo.png`, width: 1200, height: 630, alt: `${marka} Sescim` }],
+        images: [{ url: `${baseUrl}/og-default.png`, width: 1200, height: 630, alt: `${marka} Sescim` }],
       },
       twitter: {
         card: 'summary_large_image',
         title: `${rawTitle} | Sescim`,
         description,
-        images: [`${baseUrl}/logo.png`],
+        images: [`${baseUrl}/og-default.png`],
       },
     }
   }
 
   if (searchParams?.sirala === 'cok_satanlar' && (!params.slug || params.slug.length === 0)) {
-    const rawTitle = 'En Çok Satan Profesyonel Ses ve Sahne Ekipmanları | Sescim'
+    const rawTitle = 'En Çok Satan Profesyonel Ses ve Sahne Ekipmanları'
     const description = 'Sescim güvencesiyle Türkiye\'nin en çok tercih edilen ve en popüler profesyonel ses sistemleri, mikserler, mikrofonlar ve stüdyo donanımları.'
     const url = `${baseUrl}/urunler?sirala=cok_satanlar`
     return {
@@ -454,19 +454,19 @@ export async function generateMetadata({ params, searchParams }: Props) {
         siteName: 'Sescim',
         locale: 'tr_TR',
         type: 'website',
-        images: [{ url: `${baseUrl}/logo.png`, width: 1200, height: 630, alt: 'En Çok Satanlar Sescim' }],
+        images: [{ url: `${baseUrl}/og-default.png`, width: 1200, height: 630, alt: 'En Çok Satanlar Sescim' }],
       },
       twitter: {
         card: 'summary_large_image',
         title: `${rawTitle} | Sescim`,
         description,
-        images: [`${baseUrl}/logo.png`],
+        images: [`${baseUrl}/og-default.png`],
       },
     }
   }
 
   if (!params.slug || params.slug.length === 0) {
-    const rawTitle = 'Profesyonel Ses, Işık ve Görüntü Ekipmanları | Sescim'
+    const rawTitle = 'Profesyonel Ses, Işık ve Görüntü Ekipmanları'
     const description = 'Türkiye\'nin profesyonel ses sistemleri, mikserler, hoparlörler, sahne ışıkları ve stüdyo ekipmanları online satış mağazası. Aynı gün kargo, peşin fiyatına taksit.'
     const url = `${baseUrl}/urunler`
     return { 
@@ -481,13 +481,13 @@ export async function generateMetadata({ params, searchParams }: Props) {
         siteName: 'Sescim',
         locale: 'tr_TR',
         type: 'website',
-        images: [{ url: `${baseUrl}/logo.png`, width: 1200, height: 630, alt: 'Sescim Ürün Kataloğu' }],
+        images: [{ url: `${baseUrl}/og-default.png`, width: 1200, height: 630, alt: 'Sescim Ürün Kataloğu' }],
       },
       twitter: {
         card: 'summary_large_image',
         title: `${rawTitle} | Sescim`,
         description,
-        images: [`${baseUrl}/logo.png`],
+        images: [`${baseUrl}/og-default.png`],
       },
     }
   }
@@ -496,7 +496,7 @@ export async function generateMetadata({ params, searchParams }: Props) {
   if (!category) return { title: 'Ürünler' }
 
   const catName = category.name
-  const rawTitle = `${catName} Fiyatları ve Modelleri | Peşin Fiyatına Taksit - Sescim`
+  const rawTitle = `${catName} Fiyatları ve Modelleri | Peşin Fiyatına Taksit`
   const description = `En kaliteli ${catName.toLowerCase()} ekipmanları, %100 orijinal distribütör garantisi, aynı gün kargo ve 6 aya varan taksit avantajıyla Sescim'de. Hemen inceleyin!`
   const canonicalSlug = category.canonicalPath ? category.canonicalPath.join('/') : params.slug.join('/')
   const url = `${baseUrl}/urunler/${canonicalSlug}`
@@ -513,13 +513,13 @@ export async function generateMetadata({ params, searchParams }: Props) {
       siteName: 'Sescim',
       locale: 'tr_TR',
       type: 'website',
-      images: [{ url: `${baseUrl}/logo.png`, width: 1200, height: 630, alt: catName }],
+      images: [{ url: `${baseUrl}/og-default.png`, width: 1200, height: 630, alt: catName }],
     },
     twitter: {
       card: 'summary_large_image',
       title: `${rawTitle} | Sescim`,
       description,
-      images: [`${baseUrl}/logo.png`],
+      images: [`${baseUrl}/og-default.png`],
     },
   }
 }

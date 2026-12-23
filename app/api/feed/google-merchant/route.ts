@@ -88,7 +88,9 @@ export async function GET() {
       const isAktif = pricing ? pricing.sescim_aktif !== false : p.sescim_aktif !== false
       const isFiyatSorunuz = isQuoteOnlyProduct({
         marka: p.marka,
-        fiyat_sorunuz: pricing ? pricing.fiyat_sorunuz : p.fiyat_sorunuz
+        ad: p.ad,
+        fiyat_sorunuz: pricing ? pricing.fiyat_sorunuz : p.fiyat_sorunuz,
+        fiyat_acik: pricing?.fiyat_acik ?? p.fiyat_acik ?? false,
       })
       return isAktif && !isFiyatSorunuz
     })

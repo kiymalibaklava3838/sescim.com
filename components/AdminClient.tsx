@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
-import { LogOut, Package, Users, ShoppingBag, LayoutDashboard, Layers, Mail, Download, Tag, MessageSquare, LifeBuoy, Zap, Merge, RotateCcw, Sparkles, Star } from 'lucide-react'
+import { LogOut, Package, Users, ShoppingBag, LayoutDashboard, Layers, Mail, Tag, MessageSquare, LifeBuoy, Zap, Merge, RotateCcw, Sparkles, Star, Bell, ShoppingCart, Snowflake, Loader2 } from 'lucide-react'
+import { useSeasonalThemeControl } from './SeasonalThemeProvider'
 import dynamic from 'next/dynamic'
 
 const AdminDashboard = dynamic(() => import('./AdminDashboard'), {
@@ -51,6 +52,12 @@ const AdminFirsatYonetimi = dynamic(() => import('./AdminFirsatYonetimi'), {
 const AdminMarkaYonetimi = dynamic(() => import('./AdminMarkaYonetimi'), {
   loading: () => <div className="py-10 flex justify-center"><div className="w-8 h-8 border-2 border-slate-300 border-t-brand-red rounded-full animate-spin" /></div>
 })
+const AdminStokTalepleri = dynamic(() => import('./AdminStokTalepleri'), {
+  loading: () => <div className="py-10 flex justify-center"><div className="w-8 h-8 border-2 border-slate-300 border-t-brand-red rounded-full animate-spin" /></div>
+})
+const AdminTerkEdilenSepetler = dynamic(() => import('./AdminTerkEdilenSepetler'), {
+  loading: () => <div className="py-10 flex justify-center"><div className="w-8 h-8 border-2 border-slate-300 border-t-brand-red rounded-full animate-spin" /></div>
+})
 
 import AdminLoginForm from './AdminLoginForm'
 import type { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
@@ -60,14 +67,31 @@ interface AdminClientProps {
   onSuccess?: () => void
 }
 
-type Tab = 'dashboard' | 'siparisler' | 'iadeler' | 'urunler' | 'ilham_setleri' | 'pro_tercih' | 'markalar' | 'uyeler' | 'kupon' | 'kampanya' | 'banner' | 'yorumlar' | 'destek' | 'firsatlar'
+type Tab = 'dashboard' | 'siparisler' | 'iadeler' | 'urunler' | 'ilham_setleri' | 'pro_tercih' | 'markalar' | 'uyeler' | 'kupon' | 'kampanya' | 'banner' | 'yorumlar' | 'destek' | 'firsatlar' | 'stok_talepleri' | 'terk_sepetler'
+
+interface AdminBadgeCounts {
+  siparisler: number
+  iadeler: number
+  destek: number
+  yorumlar: number
+  stokTalepleri: number
+}
 
 export default function AdminClient({ onSuccess }: AdminClientProps) {
   const [user, setUser] = useState<User | null>(null)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<Tab>('dashboard')
-  const [bekleyenSiparis, setBekleyenSiparis] = useState(0)
+  const [badgeCounts, setBadgeCounts] = useState<AdminBadgeCounts>({
+    siparisler: 0,
+    iadeler: 0,
+    destek: 0,
+    yorumlar: 0,
+    stokTalepleri: 0,
+  })
+  const [themeBusy, setThemeBusy] = useState(false)
+  const [themeNotice, setThemeNotice] = useState('')
+  const { newYearEnabled, setNewYearEnabled } = useSeasonalThemeControl()
   const supabase = useRef(createClient()).current
 
   useEffect(() => {
@@ -75,44 +99,109 @@ export default function AdminClient({ onSuccess }: AdminClientProps) {
       const session = response.data.session
       setUser(session?.user ?? null)
       setLoading(false)
-      if (session) { loadBekleyenSiparis() }
+      if (session) { loadBadgeCounts(session.access_token) }
     })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
       setUser(session?.user ?? null)
       if (session) {
-        loadBekleyenSiparis()
+        loadBadgeCounts(session.access_token)
         if (onSuccess) onSuccess()
       }
       else setLoading(false)
     })
 
-    const orderChannel = supabase
-      .channel('admin-client-order-count')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'siparisler' },
-        () => {
-          loadBekleyenSiparis()
-        }
-      )
+    return () => {
+      subscription.unsubscribe()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSuccess])
+
+  // Realtime rozet kanalı yalnızca admin oturumu açıldığında bağlanır (giriş ekranında gereksiz WebSocket açılmaz)
+  useEffect(() => {
+    if (!user) return
+    const badgeChannel = supabase
+      .channel('admin-client-live-badges')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'siparisler' }, () => loadBadgeCounts())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'destek_talepleri' }, () => loadBadgeCounts())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'urun_yorumlari' }, () => loadBadgeCounts())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stok_talepleri' }, () => loadBadgeCounts())
       .subscribe()
 
     return () => {
-      subscription.unsubscribe()
-      supabase.removeChannel(orderChannel)
+      supabase.removeChannel(badgeChannel)
     }
-  }, [onSuccess])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user])
 
-  const loadBekleyenSiparis = async () => {
-    // Sadece admin aksiyonu gerektiren gerçek siparişleri say (onaylanan veya hazırlananlar)
-    // Ödeme hatası alan veya iptal edilenler asla bildirim rozeti üretmez
+  useEffect(() => {
+    if (user) {
+      loadBadgeCounts()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab])
+
+  const loadBadgeCounts = async (explicitToken?: string) => {
+    try {
+      let token = explicitToken || ''
+      if (!token) {
+        const { data } = await supabase.auth.getSession()
+        token = data?.session?.access_token || ''
+      }
+      const res = await fetch(`/api/admin/bildirim-sayilari?_t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (res.ok) {
+        const json = await res.json()
+        setBadgeCounts({
+          siparisler: Number(json.siparisler) || 0,
+          iadeler: Number(json.iadeler) || 0,
+          destek: Number(json.destek) || 0,
+          yorumlar: Number(json.yorumlar) || 0,
+          stokTalepleri: Number(json.stokTalepleri) || 0,
+        })
+        return
+      }
+    } catch {}
+
+    // Fallback: yalnızca sipariş sayısını istemci tarafından kontrol et
     const { count } = await supabase
       .from('siparisler')
       .select('*', { count: 'exact', head: true })
       .in('durum', ['onaylandi', 'hazirlaniyor'])
       .neq('odeme_durumu', 'odeme_hatasi')
-    setBekleyenSiparis(count || 0)
+    setBadgeCounts((prev) => ({ ...prev, siparisler: count || 0 }))
+  }
+
+  const handleToggleNewYearTheme = async () => {
+    const nextValue = !newYearEnabled
+    setThemeBusy(true)
+    setThemeNotice('')
+    try {
+      const { data } = await supabase.auth.getSession()
+      const token = data?.session?.access_token || ''
+      const res = await fetch('/api/admin/seasonal-theme', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ newYearEnabled: nextValue }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (res.ok && json.success) {
+        setNewYearEnabled(nextValue)
+        setThemeNotice(nextValue ? 'Yılbaşı teması açıldı.' : 'Yılbaşı teması kapatıldı.')
+        setTimeout(() => setThemeNotice(''), 3000)
+      } else {
+        alert(json.error || 'Tema ayarı güncellenemedi.')
+      }
+    } catch {
+      alert('Bağlantı hatası oluştu.')
+    } finally {
+      setThemeBusy(false)
+    }
   }
 
   const handleLogout = async () => {
@@ -148,7 +237,7 @@ export default function AdminClient({ onSuccess }: AdminClientProps) {
                 const session = response.data.session;
                 if (session) {
                   setUser(session.user);
-                  loadBekleyenSiparis()
+                  loadBadgeCounts(session.access_token)
                   if (onSuccess) onSuccess()
                 }
               })
@@ -161,9 +250,11 @@ export default function AdminClient({ onSuccess }: AdminClientProps) {
 
   const tabs = [
     { id: 'dashboard' as Tab, label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'siparisler' as Tab, label: 'Siparişler', icon: ShoppingBag, badge: bekleyenSiparis },
-    { id: 'iadeler' as Tab, label: 'İade & Değişim', icon: RotateCcw },
+    { id: 'siparisler' as Tab, label: 'Siparişler', icon: ShoppingBag, badge: badgeCounts.siparisler },
+    { id: 'iadeler' as Tab, label: 'İade & Değişim', icon: RotateCcw, badge: badgeCounts.iadeler },
     { id: 'urunler' as Tab, label: 'Ürünler', icon: Package },
+    { id: 'stok_talepleri' as Tab, label: 'Stok Talepleri', icon: Bell, badge: badgeCounts.stokTalepleri },
+    { id: 'terk_sepetler' as Tab, label: 'Terk Sepetler', icon: ShoppingCart },
     { id: 'ilham_setleri' as Tab, label: 'İlham Setleri', icon: Sparkles },
     { id: 'pro_tercih' as Tab, label: 'Pro Tercihleri', icon: Star },
     { id: 'markalar' as Tab, label: 'Markalar', icon: Merge },
@@ -171,8 +262,8 @@ export default function AdminClient({ onSuccess }: AdminClientProps) {
     { id: 'kupon' as Tab, label: 'Kupon Yönetimi', icon: Tag },
     { id: 'kampanya' as Tab, label: 'Toplu Mail', icon: Mail },
     { id: 'banner' as Tab, label: 'Vitrin & Banner', icon: Layers },
-    { id: 'yorumlar' as Tab, label: 'Yorum Yönetimi', icon: MessageSquare },
-    { id: 'destek' as Tab, label: 'Destek Talepleri', icon: LifeBuoy },
+    { id: 'yorumlar' as Tab, label: 'Yorum Yönetimi', icon: MessageSquare, badge: badgeCounts.yorumlar },
+    { id: 'destek' as Tab, label: 'Destek Talepleri', icon: LifeBuoy, badge: badgeCounts.destek },
     { id: 'firsatlar' as Tab, label: 'Flaş İndirimler', icon: Zap },
   ]
 
@@ -189,10 +280,35 @@ export default function AdminClient({ onSuccess }: AdminClientProps) {
             <h1 className="font-display font-black text-4xl uppercase text-slate-900">ADMİN PANELİ</h1>
             <p className="font-body text-slate-900/30 text-sm mt-1">sescim.com — {user.email}</p>
           </div>
-          <button onClick={handleLogout}
-            className="flex items-center gap-2 text-slate-900/30 hover:text-brand-red font-display font-semibold text-xs tracking-widest uppercase transition-colors">
-            <LogOut size={14} />Çıkış
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleToggleNewYearTheme}
+              disabled={themeBusy}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-[11px] font-display font-bold uppercase tracking-wider transition-all shadow-2xs disabled:opacity-60 ${
+                newYearEnabled
+                  ? 'bg-gradient-to-r from-[#1a0d14] via-[#121e33] to-brand-red text-amber-300 border-amber-300/60 hover:opacity-95'
+                  : 'bg-white text-slate-600 border-slate-300 hover:border-brand-red hover:text-brand-red'
+              }`}
+              title="Site genelindeki Yılbaşı temasını tek tıkla aç/kapat"
+            >
+              {themeBusy ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <Snowflake size={13} />
+              )}
+              <span>Yılbaşı Teması: {newYearEnabled ? 'AÇIK' : 'KAPALI'}</span>
+            </button>
+            {themeNotice && (
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                {themeNotice}
+              </span>
+            )}
+            <button onClick={handleLogout}
+              className="flex items-center gap-2 text-slate-900/40 hover:text-brand-red font-display font-semibold text-xs tracking-widest uppercase transition-colors">
+              <LogOut size={14} />Çıkış
+            </button>
+          </div>
         </div>
       </div>
 
@@ -209,8 +325,8 @@ export default function AdminClient({ onSuccess }: AdminClientProps) {
                 <Icon size={14} />
                 {tab.label}
                 {'badge' in tab && tab.badge ? (
-                  <span className="w-4 h-4 bg-brand-red text-slate-900 text-[9px] font-black rounded-full flex items-center justify-center">
-                    {tab.badge > 9 ? '9+' : tab.badge}
+                  <span className="min-w-[18px] h-[18px] px-1 bg-brand-red text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-xs">
+                    {tab.badge > 99 ? '99+' : tab.badge}
                   </span>
                 ) : null}
               </button>
@@ -248,6 +364,8 @@ export default function AdminClient({ onSuccess }: AdminClientProps) {
         {activeTab === 'destek' && <AdminDestekYonetimi />}
         {activeTab === 'firsatlar' && <AdminFirsatYonetimi />}
         {activeTab === 'markalar' && <AdminMarkaYonetimi />}
+        {activeTab === 'stok_talepleri' && <AdminStokTalepleri />}
+        {activeTab === 'terk_sepetler' && <AdminTerkEdilenSepetler />}
       </div>
     </div>
   )

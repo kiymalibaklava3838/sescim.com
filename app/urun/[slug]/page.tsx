@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? product.aciklama.replace(/<[^>]*>?/gm, '').replace(/\s+/g, ' ').trim().slice(0, 155)
     : `${product.ad}, ${brand} distribütör güvencesi ve en iyi fiyat avantajıyla Sescim'de. Hemen inceleyin, hızlı kargo ile güvenle sipariş verin.`
 
-  const image = product.fotograflar?.[0] || `${getSiteUrl()}/logo.png`
+  const image = product.fotograflar?.[0] || `${getSiteUrl()}/og-default.png`
 
   return {
     title: `${product.ad} Fiyatı ve Özellikleri`,
@@ -214,6 +214,7 @@ export default async function UrunDetayPage({ params }: Props) {
   const validFromDate = product.created_at
     ? new Date(product.created_at).toISOString().split('T')[0]
     : '2024-01-01'
+  const priceValidUntilDate = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
 
   if (!isFiyatSorunuz && effectivePrice > 0) {
     productJsonLd.offers = {
@@ -221,7 +222,7 @@ export default async function UrunDetayPage({ params }: Props) {
       price: effectivePrice,
       priceCurrency: 'TRY',
       validFrom: validFromDate,
-      priceValidUntil: '2027-12-31',
+      priceValidUntil: priceValidUntilDate,
       availability: isAvailable
         ? 'https://schema.org/InStock'
         : 'https://schema.org/OutOfStock',
@@ -354,7 +355,7 @@ export default async function UrunDetayPage({ params }: Props) {
         </div>
 
         <div className="grid md:grid-cols-2 gap-8 lg:gap-16 items-start w-full min-w-0">
-          <div className="w-full min-w-0">
+          <div className="w-full min-w-0 md:sticky md:top-24 md:self-start">
             <ProductImageGallery images={product.fotograflar || []} alt={product.ad} />
           </div>
 
@@ -551,6 +552,9 @@ export default async function UrunDetayPage({ params }: Props) {
                         stok_durumu: product.stok_durumu,
                         stok_adedi: product.stok_adedi,
                         marka: product.marka,
+                        fiyat_sorunuz: isFiyatSorunuz,
+                        fiyat_acik: isFiyatAcik,
+                        has_variants: productVariants.length > 0,
                       }}
                     />
                   </div>
@@ -585,6 +589,9 @@ export default async function UrunDetayPage({ params }: Props) {
                     stok_durumu: stockInfo.durum,
                     stok_adedi: stockInfo.adet,
                     marka: product.marka,
+                    fiyat_sorunuz: isFiyatSorunuz,
+                    fiyat_acik: isFiyatAcik,
+                    has_variants: productVariants.length > 0,
                   }}
                 />
               ) : stockInfo.isTukendi ? (

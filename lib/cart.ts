@@ -46,6 +46,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 let syncTimeout: ReturnType<typeof setTimeout> | null = null
 let cachedUserId: string | null = null
 let storageListenerAttached = false
+let pullInFlight: Promise<void> | null = null
 
 function ensureStorageListener() {
   if (typeof window === 'undefined' || storageListenerAttached) return
@@ -55,6 +56,17 @@ function ensureStorageListener() {
       window.dispatchEvent(new Event('cart-updated'))
     }
   })
+}
+
+async function getAccessToken(): Promise<string | null> {
+  try {
+    const supabase = createClient()
+    const { data } = await supabase.auth.getSession()
+    cachedUserId = data.session?.user?.id || cachedUserId
+    return data.session?.access_token || null
+  } catch {
+    return null
+  }
 }
 
 async function getUserId() {
@@ -70,61 +82,147 @@ export function setCartUserId(uid: string | null) {
   cachedUserId = uid
 }
 
-export async function pullCartFromSupabase() {
-  const uid = await getUserId()
-  if (!uid) return
+/**
+ * Hesaptaki sepeti sunucudan (`/api/sepet`) çeker ve yerel sepetle çift yönlü birleştirir.
+ * Telefondan eklenen ürünler bilgisayarda oturum açıldığında (veya sekme aktif olduğunda) otomatik görünür;
+ * boş bir bilgisayar tarayıcısı telefon sepetini ASLA silmez.
+ */
+export async function pullCartFromSupabase(): Promise<void> {
+  if (typeof window === 'undefined') return
+  if (pullInFlight) return pullInFlight
 
-  const supabase = createClient()
-  try {
-    const { data: sepetData, error } = await supabase.from('sepet').select('urun_id, adet').eq('user_id', uid)
-    if (error || !sepetData || sepetData.length === 0) return
-
-    const localCart = getCart()
-    const merged = [...localCart]
-    let changed = false
-
-    for (const dbItem of sepetData) {
-      const existing = merged.find((c) => c.id === dbItem.urun_id)
-      if (existing && existing.adet < dbItem.adet) {
-        const limit = typeof existing.stok_adedi === 'number' && existing.stok_adedi > 0 ? existing.stok_adedi : null
-        existing.adet = limit !== null ? Math.min(dbItem.adet, limit) : dbItem.adet
-        changed = true
-      }
-    }
-
-    if (changed) {
-      saveCart(merged)
-    }
-  } catch {}
-}
-
-function syncCartToSupabase(items: CartItem[]) {
-  if (syncTimeout) clearTimeout(syncTimeout)
-  syncTimeout = setTimeout(async () => {
+  pullInFlight = (async () => {
     try {
-      const uid = await getUserId()
-      if (!uid) return
+      const token = await getAccessToken()
+      if (!token) return
 
-      const supabase = createClient()
-      const validItems = items.filter((i) => UUID_RE.test(i.id))
-      // Aynı ürünün farklı varyantları varsa (user_id, urun_id) unique kısıtını bozmamak için adetleri birleştir
-      const qtyByProductId = new Map<string, number>()
-      for (const i of validItems) {
-        qtyByProductId.set(i.id, (qtyByProductId.get(i.id) || 0) + i.adet)
+      const res = await fetch(`/api/sepet?_t=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Cache-Control': 'no-cache',
+        },
+      })
+      if (!res.ok) return
+
+      const json = await res.json().catch(() => null)
+      const dbItems: CartItem[] = Array.isArray(json?.items) ? json.items : []
+      if (dbItems.length === 0) {
+        // Uzak sepet boşsa ve yerelde ürün varsa (ör. giriş öncesi eklenmiş) hesaba yükle
+        const localOnly = getCart()
+        if (localOnly.length > 0) {
+          syncCartToSupabase(localOnly, false)
+        }
+        return
       }
-      const itemIds = Array.from(qtyByProductId.keys())
 
-      if (itemIds.length > 0) {
-        await supabase.from('sepet').delete().eq('user_id', uid).not('urun_id', 'in', `(${itemIds.join(',')})`)
-        const upsertData = itemIds.map((id) => ({ user_id: uid, urun_id: id, adet: qtyByProductId.get(id) || 1 }))
-        await supabase.from('sepet').upsert(upsertData, { onConflict: 'user_id,urun_id' })
-      } else {
-        await supabase.from('sepet').delete().eq('user_id', uid)
+      const localCart = getCart()
+      const merged: CartItem[] = [...localCart]
+      let changed = false
+      let localHasNewerData = false
+
+      for (const dbItem of dbItems) {
+        const dbKey = getCartItemKey(dbItem)
+        const existing = merged.find((c) => c.id === dbItem.id || getCartItemKey(c) === dbKey)
+
+        if (!existing) {
+          // Telefondan/diğer cihazdan eklenen ürün yerelde yok -> doğrudan sepete ekle!
+          merged.push({ ...dbItem, cart_key: dbKey })
+          changed = true
+        } else {
+          // Canlı fiyat ve stok bilgisini güncelle
+          if (
+            existing.fiyat !== dbItem.fiyat ||
+            existing.indirimli_fiyat !== dbItem.indirimli_fiyat ||
+            existing.stok_adedi !== dbItem.stok_adedi
+          ) {
+            existing.fiyat = dbItem.fiyat
+            existing.fiyat_doviz = dbItem.fiyat_doviz ?? existing.fiyat_doviz
+            existing.para_birimi = dbItem.para_birimi ?? existing.para_birimi
+            existing.indirimli_fiyat = dbItem.indirimli_fiyat
+            existing.indirimli_fiyat_doviz = dbItem.indirimli_fiyat_doviz
+            existing.indirimli_fiyat_pb = dbItem.indirimli_fiyat_pb
+            if (dbItem.stok_adedi !== undefined) existing.stok_adedi = dbItem.stok_adedi
+            changed = true
+          }
+
+          const limit =
+            typeof dbItem.stok_adedi === 'number' && dbItem.stok_adedi > 0
+              ? dbItem.stok_adedi
+              : null
+          const targetQty = Math.max(existing.adet, dbItem.adet)
+          const cappedQty = limit !== null ? Math.min(targetQty, limit) : targetQty
+
+          if (cappedQty !== existing.adet) {
+            existing.adet = cappedQty
+            changed = true
+          }
+          if (existing.adet > dbItem.adet) {
+            localHasNewerData = true
+          }
+        }
+      }
+
+      // Yerelde olup DB'de henüz olmayan ürün var mı?
+      for (const localItem of localCart) {
+        if (UUID_RE.test(localItem.id) && !dbItems.some((d) => d.id === localItem.id)) {
+          localHasNewerData = true
+          break
+        }
+      }
+
+      if (changed) {
+        try {
+          localStorage.setItem(CART_KEY, JSON.stringify(merged))
+        } catch {}
+        window.dispatchEvent(new Event('cart-updated'))
+      }
+
+      if (localHasNewerData) {
+        syncCartToSupabase(merged, false)
       }
     } catch {
-      // Ağ veya RLS hatasında yerel sepet akışını bozma
+      // Ağ hatasında yerel sepet akışını bozma
+    } finally {
+      pullInFlight = null
     }
-  }, 1500)
+  })()
+
+  return pullInFlight
+}
+
+function syncCartToSupabase(items: CartItem[], immediate = false) {
+  if (typeof window === 'undefined') return
+  if (syncTimeout) clearTimeout(syncTimeout)
+
+  const runSync = async () => {
+    try {
+      const token = await getAccessToken()
+      if (!token) return
+
+      const validItems = items.filter((i) => UUID_RE.test(i.id))
+      const payloadItems = validItems.map((i) => ({ urun_id: i.id, adet: i.adet }))
+
+      await fetch('/api/sepet', {
+        method: 'PUT',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ items: payloadItems }),
+      })
+    } catch {
+      // Ağ hatasında yerel sepet akışını bozma
+    }
+  }
+
+  if (immediate) {
+    runSync()
+  } else {
+    syncTimeout = setTimeout(runSync, 400)
+  }
 }
 
 export function getCart(): CartItem[] {
@@ -335,7 +433,13 @@ export function updateQty(idOrKey: string, adet: number): { ok: boolean; reason?
 }
 
 export function clearCart() {
-  saveCart([])
+  if (typeof window === 'undefined') return
+  ensureStorageListener()
+  try {
+    localStorage.setItem(CART_KEY, '[]')
+  } catch {}
+  window.dispatchEvent(new Event('cart-updated'))
+  syncCartToSupabase([], true)
 }
 
 export function getCartCount(): number {

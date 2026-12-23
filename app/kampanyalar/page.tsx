@@ -18,22 +18,32 @@ import { createAkdagServerClient } from '@/lib/supabase-akdag';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { LIGHT_PRODUCT_FIELDS } from '@/lib/product-queries';
 import { getSescimPricingMap } from '@/lib/sescim-pricing';
-import { isNewYearCampaignMeta, isNewYearThemeEnabled } from '@/lib/seasonal-theme';
+import { isNewYearCampaignMeta } from '@/lib/seasonal-theme';
+import { getSeasonalThemeConfig } from '@/lib/seasonal-theme-server';
 import { getSiteUrl } from '@/lib/site-url';
 
 export const revalidate = 300; // 5 dakika Vercel Edge CDN önbelleği + admin kaydında anında revalidate
 
 export async function generateMetadata() {
-  const newYearActive = isNewYearThemeEnabled();
+  const { newYearEnabled: newYearActive } = await getSeasonalThemeConfig();
+  const baseUrl = getSiteUrl();
+  const rawTitle = newYearActive
+    ? 'Yılbaşı Kampanyaları & İndirim Kuponları'
+    : 'Kampanyalar & İndirim Kuponları';
+  const description = newYearActive
+    ? 'Sescim Yılbaşı Büyük Müzik & Sahne Kampanyası! Seçili ses, ışık, stüdyo ve DJ ekipmanlarında yılbaşına özel indirimler ve güncel kupon kodları.'
+    : 'Sescim güncel indirim kuponları, hoşgeldin fırsatları ve profesyonel ses-ışık ekipmanı kampanyaları.';
   return {
-    title: newYearActive
-      ? 'Yılbaşı Kampanyaları & İndirim Kuponları | Sescim'
-      : 'Kampanyalar & İndirim Kuponları | Sescim',
-    description: newYearActive
-      ? 'Sescim Yılbaşı Büyük Müzik & Sahne Kampanyası! Seçili ses, ışık, stüdyo ve DJ ekipmanlarında yılbaşına özel indirimler ve güncel kupon kodları.'
-      : 'Sescim güncel indirim kuponları, hoşgeldin fırsatları ve profesyonel ses-ışık ekipmanı kampanyaları.',
+    title: rawTitle,
+    description,
     alternates: {
-      canonical: `${getSiteUrl()}/kampanyalar`,
+      canonical: `${baseUrl}/kampanyalar`,
+    },
+    openGraph: {
+      title: `${rawTitle} | Sescim`,
+      description,
+      url: `${baseUrl}/kampanyalar`,
+      images: [{ url: `${baseUrl}/og-default.png`, width: 1200, height: 630, alt: rawTitle }],
     },
   };
 }
@@ -238,7 +248,7 @@ const newYearKampanyalar = [
 ];
 
 export default async function KampanyalarPage() {
-  const newYearActive = isNewYearThemeEnabled();
+  const { newYearEnabled: newYearActive } = await getSeasonalThemeConfig();
   const [coupons, dealsData] = await Promise.all([
     getInitialCoupons(),
     getActiveCustomDealsData(newYearActive),

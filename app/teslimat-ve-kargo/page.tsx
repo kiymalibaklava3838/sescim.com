@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft, Truck, ShieldCheck, Clock, PackageCheck, AlertTriangle, Phone, Mail, MapPin } from 'lucide-react'
 
 export const metadata = {
-  title: 'Teslimat ve Kargo Politikası | sescim.com',
+  title: 'Teslimat ve Kargo Politikası',
   description: 'sescim.com teslimat ve kargo koşulları — ücretsiz kargo sınırları, kargoya veriliş süreleri, anlaşmalı kargo firmaları ve hasar tespit tutanağı rehberi.',
 }
 

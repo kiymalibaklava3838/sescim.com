@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Sipariş ve Kargo Takibi | Sescim',
+  title: 'Sipariş ve Kargo Takibi',
   description: 'Siparişinizin güncel kargo hareketlerini ve durumunu anlık takip edin.',
   robots: {
     index: false,

@@ -28,7 +28,9 @@ import { NEW_KATEGORI_HIYERARSI } from '@/lib/categories'
 import { createClient } from '@/lib/supabase'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import { pullCartFromSupabase, setCartUserId } from '@/lib/cart'
-import { isNewYearThemeEnabled, shouldExcludeSeasonalPath } from '@/lib/seasonal-theme'
+import { getFavoritesCount, pullFavoritesFromAccount, setFavoritesUserId } from '@/lib/product-lists'
+import { shouldExcludeSeasonalPath } from '@/lib/seasonal-theme'
+import { useNewYearTheme } from './SeasonalThemeProvider'
 import {
   NewYearFairyLights,
   NewYearHeaderFrostCorners,
@@ -38,15 +40,21 @@ import {
 
 export default function Navbar() {
   const pathname = usePathname()
-  const newYearActive = isNewYearThemeEnabled() && !shouldExcludeSeasonalPath(pathname)
+  const newYearSetting = useNewYearTheme()
+  const newYearActive = newYearSetting && !shouldExcludeSeasonalPath(pathname)
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [activeMegaCategory, setActiveMegaCategory] = useState<string | null>(null)
   const [mounted, setMounted] = useState(false)
+  const [favCount, setFavCount] = useState(0)
   const supabase = useRef(createClient()).current
 
   useEffect(() => {
     setMounted(true)
+    const updateFav = () => setFavCount(getFavoritesCount())
+    updateFav()
+    window.addEventListener('product-lists-updated', updateFav)
+    return () => window.removeEventListener('product-lists-updated', updateFav)
   }, [])
 
   useEffect(() => {
@@ -65,19 +73,53 @@ export default function Navbar() {
     }
   }, [mobileMenuOpen])
 
+  const lastCartSyncRef = useRef(0)
+
+  const triggerAccountSync = (minGapMs = 5_000) => {
+    const now = Date.now()
+    if (now - lastCartSyncRef.current < minGapMs) return
+    lastCartSyncRef.current = now
+    pullCartFromSupabase()
+    pullFavoritesFromAccount()
+  }
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }: any) => {
+      const uid = data.session?.user?.id ?? null
       setUser(data.session?.user ?? null)
-      setCartUserId(data.session?.user?.id ?? null)
-      if (data.session?.user) pullCartFromSupabase()
+      setCartUserId(uid)
+      setFavoritesUserId(uid)
+      if (data.session?.user) {
+        triggerAccountSync(5_000)
+      }
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e: any, session: any) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: any, session: any) => {
+      const uid = session?.user?.id ?? null
       setUser(session?.user ?? null)
-      setCartUserId(session?.user?.id ?? null)
-      if (session?.user) pullCartFromSupabase()
+      setCartUserId(uid)
+      setFavoritesUserId(uid)
+      if (event === 'INITIAL_SESSION') return
+      if (session?.user) {
+        triggerAccountSync(event === 'SIGNED_IN' ? 5_000 : 30_000)
+      }
     })
     return () => subscription.unsubscribe()
   }, [supabase])
+
+  // Cihazlar arası sepet ve favori senkronizasyonu: sekme tekrar açıldığında/odaklandığında en fazla 3 dk'da bir hesaptan çek
+  useEffect(() => {
+    if (!user) return
+    const syncOnActive = () => {
+      if (document.hidden) return
+      triggerAccountSync(180_000)
+    }
+    window.addEventListener('focus', syncOnActive)
+    document.addEventListener('visibilitychange', syncOnActive)
+    return () => {
+      window.removeEventListener('focus', syncOnActive)
+      document.removeEventListener('visibilitychange', syncOnActive)
+    }
+  }, [user])
 
   const [isVisible, setIsVisible] = useState(true)
   const lastScrollY = useRef(0)
@@ -85,6 +127,19 @@ export default function Navbar() {
   const [announcementCoupon, setAnnouncementCoupon] = useState<{ kod: string; miktar: string } | null>(null)
 
   useEffect(() => {
+    const CACHE_KEY = 'sescim_announcement_coupon_v1'
+    const CACHE_TTL_MS = 10 * 60 * 1000
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed.ts === 'number' && Date.now() - parsed.ts < CACHE_TTL_MS) {
+          setAnnouncementCoupon(parsed.data ?? null)
+          return
+        }
+      }
+    } catch {}
+
     const supabase = createClient()
     supabase
       .from('kuponlar')
@@ -94,15 +149,18 @@ export default function Navbar() {
       .order('created_at', { ascending: false })
       .limit(1)
       .then(({ data }: any) => {
+        let nextCoupon: { kod: string; miktar: string } | null = null
         if (data && data.length > 0) {
           const k = data[0]
-          setAnnouncementCoupon({
+          nextCoupon = {
             kod: k.kod,
             miktar: k.indirim_tipi === 'yuzde' ? `%${k.indirim_miktari}` : `${k.indirim_miktari} ₺`
-          })
-        } else {
-          setAnnouncementCoupon(null)
+          }
         }
+        setAnnouncementCoupon(nextCoupon)
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: nextCoupon }))
+        } catch {}
       })
       .catch(() => {})
   }, [])
@@ -255,8 +313,13 @@ export default function Navbar() {
           </Link>
           
           <Link href="/favoriler" className="hidden lg:flex flex-col items-center gap-1 text-slate-700 hover:text-brand-red transition-colors group">
-            <div className="p-2 group-hover:bg-brand-red/10 rounded-full group-hover:text-brand-red transition-colors">
+            <div className="p-2 group-hover:bg-brand-red/10 rounded-full transition-colors relative">
               <Heart size={20} />
+              {mounted && favCount > 0 && (
+                <span className="absolute top-0 right-0 w-4 h-4 bg-brand-red text-white text-[9px] font-bold flex items-center justify-center rounded-full">
+                  {favCount > 9 ? '9+' : favCount}
+                </span>
+              )}
             </div>
             <span className="text-[10px] font-semibold -mt-1">Favoriler</span>
           </Link>

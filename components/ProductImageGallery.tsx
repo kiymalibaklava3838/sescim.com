@@ -14,7 +14,7 @@ export default function ProductImageGallery({ images, alt }: { images: string[];
 
   if (!images || images.length === 0) {
     return (
-      <div className="aspect-square bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-center">
+      <div className="aspect-square md:max-h-[calc(100vh-13.5rem)] bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-center">
         <Package size={64} className="text-slate-300" />
       </div>
     )
@@ -61,7 +61,7 @@ export default function ProductImageGallery({ images, alt }: { images: string[];
   return (
     <div className="space-y-4 w-full min-w-0">
       <div 
-        className="relative aspect-square w-full bg-white border border-slate-200/90 rounded-2xl overflow-hidden group select-none shadow-sm"
+        className="relative aspect-square md:max-h-[calc(100vh-13.5rem)] w-full bg-white border border-slate-200/90 rounded-2xl overflow-hidden group select-none shadow-sm"
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}

@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Check, ShoppingBag, ArrowRight, X, AlertTriangle, Sparkles } from 'lucide-react'
 import SafeProductImage from './SafeProductImage'
 import { useCartStore } from '@/store/useCartStore'
-import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
+import { useNewYearTheme } from './SeasonalThemeProvider'
 
 interface ToastData {
   id: number
@@ -19,7 +19,7 @@ interface ToastData {
 export default function CartToast() {
   const [toast, setToast] = useState<ToastData | null>(null)
   const { toggleDrawer } = useCartStore()
-  const newYearActive = isNewYearThemeEnabled()
+  const newYearActive = useNewYearTheme()
 
   useEffect(() => {
     const handleItemAdded = (e: any) => {

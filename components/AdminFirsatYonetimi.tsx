@@ -9,8 +9,8 @@ import CampaignBadge, { CampaignIcon } from '@/components/CampaignBadge'
 import {
   getNewYearCampaignDefaultEnd,
   isNewYearCampaignMeta,
-  isNewYearThemeEnabled,
 } from '@/lib/seasonal-theme'
+import { useNewYearTheme } from './SeasonalThemeProvider'
 import {
   BADGE_COLOR_THEMES,
   CUSTOM_CAMPAIGN_PRESETS,
@@ -81,7 +81,7 @@ export default function AdminFirsatYonetimi() {
   const [baslangic, setBaslangic] = useState('')
   const [bitis, setBitis] = useState('')
   const [listFilter, setListFilter] = useState<'tumu' | 'sescim_haftasi' | 'yilbasi' | 'ozel'>('tumu')
-  const newYearActive = isNewYearThemeEnabled()
+  const newYearActive = useNewYearTheme()
 
   // Form states - Kampanya Tipi & Özelleştirilebilir Rozet
   const [kampanyaTipi, setKampanyaTipi] = useState<CampaignType>('sescim_haftasi')

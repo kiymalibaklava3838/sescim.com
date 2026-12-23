@@ -6,10 +6,10 @@ import { usePathname } from 'next/navigation'
 import { Snowflake, Sparkles, ArrowRight } from 'lucide-react'
 import {
   getNewYearCountdown,
-  isNewYearThemeEnabled,
   shouldExcludeSeasonalPath,
   type NewYearCountdown,
 } from '@/lib/seasonal-theme'
+import { useNewYearTheme } from './SeasonalThemeProvider'
 import './new-year-theme.css'
 
 const SNOW_PREF_KEY = 'sescim_ny_snow_enabled'
@@ -64,7 +64,8 @@ export default function NewYearTheme() {
   const [reducedMotion, setReducedMotion] = useState(false)
   const [countdown, setCountdown] = useState<NewYearCountdown | null>(null)
 
-  const enabled = isNewYearThemeEnabled() && !shouldExcludeSeasonalPath(pathname)
+  const newYearSetting = useNewYearTheme()
+  const enabled = newYearSetting && !shouldExcludeSeasonalPath(pathname)
 
   // HTML köküne izole yılbaşı sınıfı ekle/kaldır
   useEffect(() => {

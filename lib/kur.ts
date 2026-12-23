@@ -10,17 +10,43 @@ export interface KurData {
 
 // Güvenli ve güncel varsayılan kurlar
 export const DEFAULT_KUR: KurData = {
-  USD: 48.89,
-  EUR: 55.60,
+  USD: 51.48,
+  EUR: 55.12,
   guncelleme: null,
   fallback: true,
 }
 
 let cachedKur: { data: KurData; timestamp: number } | null = null
 
+async function fetchKurFromUrl(url: string): Promise<{ USD: number; EUR: number } | null> {
+  try {
+    const res = await fetch(url, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) return null
+    const data = await res.json()
+    const usdTry = Number(data?.rates?.TRY)
+    const eurRate = Number(data?.rates?.EUR)
+    if (!Number.isFinite(usdTry) || usdTry <= 0 || !Number.isFinite(eurRate) || eurRate <= 0) {
+      return null
+    }
+    const eurTry = usdTry / eurRate
+    if (!Number.isFinite(eurTry) || eurTry <= 0) return null
+    return {
+      USD: parseFloat(usdTry.toFixed(2)),
+      EUR: parseFloat(eurTry.toFixed(2)),
+    }
+  } catch {
+    return null
+  }
+}
+
 /**
  * Döviz kurlarını harici kaynaktan çeker ve 5 dakika boyunca bellek önbelleğinde tutar.
  * Sunucu bileşenleri, API rotaları ve feed oluşturucular bu ortak fonksiyonu kullanır.
+ * - Birincil kaynak başarısız olursa otomatik olarak ikincil yedeğe geçer (normalde tek istek).
+ * - Her istekte 4 saniye zaman aşımı ile Vercel fonksiyon süresini korur.
  */
 export async function getKur(): Promise<KurData> {
   const now = Date.now()
@@ -28,26 +54,28 @@ export async function getKur(): Promise<KurData> {
     return cachedKur.data
   }
 
-  try {
-    const res = await fetch('https://api.exchangerate-api.com/v4/latest/USD', {
-      next: { revalidate: 300 },
-    })
-    if (res.ok) {
-      const data = await res.json()
-      const usdTry = Number(data.rates?.TRY) || DEFAULT_KUR.USD
-      const eurRate = Number(data.rates?.EUR) || 0.88
-      const eurTry = usdTry / eurRate
+  // 1. Birincil kaynak
+  let live = await fetchKurFromUrl('https://api.exchangerate-api.com/v4/latest/USD')
 
-      const result: KurData = {
-        USD: parseFloat(usdTry.toFixed(2)),
-        EUR: parseFloat(eurTry.toFixed(2)),
-        guncelleme: new Date().toISOString(),
-      }
-      cachedKur = { data: result, timestamp: now }
-      return result
+  // 2. Yedek kaynak (yalnızca birincil başarısız olursa çağrılır)
+  if (!live) {
+    live = await fetchKurFromUrl('https://open.er-api.com/v6/latest/USD')
+  }
+
+  if (live) {
+    const result: KurData = {
+      USD: live.USD,
+      EUR: live.EUR,
+      guncelleme: new Date().toISOString(),
+      fallback: false,
     }
-  } catch (e) {
-    if (cachedKur) return cachedKur.data
+    cachedKur = { data: result, timestamp: now }
+    return result
+  }
+
+  // Her iki kaynak da ulaşılamazsa son bilinen canlı kuru koru (yoksa güncel varsayılan)
+  if (cachedKur) {
+    return { ...cachedKur.data, fallback: true }
   }
 
   return DEFAULT_KUR

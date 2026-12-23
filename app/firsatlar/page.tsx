@@ -15,7 +15,7 @@ import { getSiteUrl } from '@/lib/site-url'
 export const revalidate = 1800 // 30 dakika Vercel Edge CDN önbelleği
 
 export const metadata: Metadata = {
-  title: "Sescim Haftası - Her Cuma 20.00'da Haftalık İndirimler | Sescim",
+  title: "Sescim Haftası - Her Cuma 20.00'da Haftalık İndirimler",
   description: "Her Cuma 20.00'da başlayan Sescim Haftası ile seçili profesyonel ses sistemleri, stüdyo monitörleri, sahne ışıkları ve DJ ekipmanlarında haftalık özel indirimler.",
   alternates: {
     canonical: `${getSiteUrl()}/firsatlar`,
@@ -24,6 +24,7 @@ export const metadata: Metadata = {
     title: "Sescim Haftası - Her Cuma 20.00'da Haftalık İndirimler | Sescim",
     description: "Her Cuma 20.00'da başlayan Sescim Haftası ile seçili profesyonel ses, stüdyo ve sahne ekipmanlarında haftalık özel indirimler.",
     url: `${getSiteUrl()}/firsatlar`,
+    images: [{ url: `${getSiteUrl()}/og-default.png`, width: 1200, height: 630, alt: 'Sescim Haftası İndirimleri' }],
   },
 }
 

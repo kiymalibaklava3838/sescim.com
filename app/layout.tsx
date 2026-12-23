@@ -8,7 +8,8 @@ import Footer from '@/components/Footer'
 import MobileBottomNav from '@/components/MobileBottomNav'
 import RouteProgressBar from '@/components/RouteProgressBar'
 import NewYearTheme from '@/components/NewYearTheme'
-import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
+import { SeasonalThemeProvider } from '@/components/SeasonalThemeProvider'
+import { getSeasonalThemeConfig } from '@/lib/seasonal-theme-server'
 import dynamic from 'next/dynamic'
 import { getSiteUrl } from '@/lib/site-url'
 
@@ -66,13 +67,13 @@ export const metadata: Metadata = {
     siteName: 'Sescim',
     locale: 'tr_TR',
     type: 'website',
-    images: [{ url: '/logo.png', width: 1200, height: 630, alt: 'Sescim - Yeni Nesil Müzik Market' }],
+    images: [{ url: '/og-default.png', width: 1200, height: 630, alt: 'Sescim - Yeni Nesil Müzik Market' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Sescim - Yeni Nesil Müzik Market',
     description: 'Türkiye\'nin en büyük ses, ışık ve görüntü ekipmanları e-ticaret platformu.',
-    images: ['/logo.png'],
+    images: ['/og-default.png'],
   },
 }
 
@@ -233,7 +234,8 @@ const storeJsonLd = {
   ]
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { newYearEnabled } = await getSeasonalThemeConfig()
   const metaPixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID
   const hasValidPixel = !!metaPixelId && metaPixelId.trim() !== '' && metaPixelId !== 'YOUR_PIXEL_ID'
 
@@ -286,16 +288,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteNavigationJsonLd) }}
         />
-        {isNewYearThemeEnabled() && <NewYearTheme />}
-        <Navbar />
-        <CartDrawer />
-        <CartToast />
-        <QuickViewModal />
-        <main className="flex-1 pb-16 lg:pb-0 w-full min-w-0">{children}</main>
-        <Footer />
-        <WhatsAppButton />
-        <MobileBottomNav />
-        <KvkkBanner />
+        <SeasonalThemeProvider initialNewYearEnabled={newYearEnabled}>
+          <NewYearTheme />
+          <Navbar />
+          <CartDrawer />
+          <CartToast />
+          <QuickViewModal />
+          <main className="flex-1 pb-16 lg:pb-0 w-full min-w-0">{children}</main>
+          <Footer />
+          <WhatsAppButton />
+          <MobileBottomNav />
+          <KvkkBanner />
+        </SeasonalThemeProvider>
         {/* Google Analytics - Yalnızca geçerli bir GA ID tanımlıysa yüklenir */}
         {hasValidGa && <GoogleAnalytics gaId={gaId} />}
       </body>

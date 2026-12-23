@@ -110,7 +110,10 @@ export default function AdminIadeYonetimi() {
     setModalKargoKodu(talep.kargo_iade_kodu || '')
     setModalKargoFirmasi(talep.kargo_firmasi || 'Basit Kargo')
     setModalAdminNotu(talep.admin_notu || '')
-    setModalCancelOrder(talep.talep_tipi === 'iptal' && targetDurum !== 'reddedildi')
+    setModalCancelOrder(
+      (talep.talep_tipi === 'iptal' && targetDurum !== 'reddedildi') ||
+      (talep.talep_tipi === 'iade' && targetDurum === 'tamamlandi')
+    )
   }
 
   const openRefundModal = (talep: IadeTalebi) => {

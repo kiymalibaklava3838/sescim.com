@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Alışveriş Sepetim | Sescim',
+  title: 'Alışveriş Sepetim',
   description: 'Sepetinizdeki profesyonel ses, ışık ve müzik ekipmanlarını güvenle sipariş verin.',
   robots: {
     index: false,

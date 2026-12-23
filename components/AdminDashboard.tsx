@@ -20,10 +20,12 @@ import {
   Clock,
   Download,
   Calendar,
-  FileText,
+  RotateCcw,
   ShoppingBag,
   Percent,
 } from 'lucide-react'
+
+import { isCancelledOrRefundedOrder, isCountableRevenueOrder } from '@/lib/order-accounting'
 
 interface Siparis {
   id: string
@@ -34,7 +36,6 @@ interface Siparis {
   toplam_tutar: number
   durum: string
   odeme_durumu: string
-  dekont_url?: string
   created_at: string
   urunler: any[]
 }
@@ -59,7 +60,15 @@ export default function AdminDashboard() {
         { event: '*', schema: 'public', table: 'siparisler' },
         (payload: any) => {
           const yeni = payload.new
-          if (yeni && (yeni.odeme_durumu === 'odendi' || yeni.durum === 'onaylandi')) {
+          const eski = payload.old
+          if (payload.eventType === 'DELETE') {
+            loadData()
+            return
+          }
+          if (
+            yeni &&
+            (!eski || eski.durum !== yeni.durum || eski.odeme_durumu !== yeni.odeme_durumu)
+          ) {
             loadData()
           }
         }
@@ -80,20 +89,36 @@ export default function AdminDashboard() {
         .select('id, siparis_no, ad_soyad, telefon, odeme_tipi, toplam_tutar, durum, odeme_durumu, notlar, created_at')
         .neq('durum', 'odeme_bekliyor')
         .order('created_at', { ascending: false })
-        .limit(200)
+        .limit(2000)
 
       if (sData && sData.length > 0) {
         const orderIds = sData.map((s: any) => s.id)
-        const { data: kalemler } = await supabase
-          .from('siparis_kalemleri')
-          .select('siparis_id, urun_adi, adet, birim_fiyat')
-          .in('siparis_id', orderIds)
+        const CHUNK_SIZE = 100
+        const chunks: string[][] = []
+        for (let i = 0; i < orderIds.length; i += CHUNK_SIZE) {
+          chunks.push(orderIds.slice(i, i + CHUNK_SIZE))
+        }
+        const chunkResults = await Promise.all(
+          chunks.map((ids) =>
+            supabase
+              .from('siparis_kalemleri')
+              .select('siparis_id, urun_adi, adet, birim_fiyat')
+              .in('siparis_id', ids)
+          )
+        )
+
+        const itemsByOrderId = new Map<string, any[]>()
+        for (const res of chunkResults) {
+          for (const k of res.data || []) {
+            const list = itemsByOrderId.get(k.siparis_id) || []
+            list.push({ ad: k.urun_adi, adet: k.adet, fiyat: k.birim_fiyat })
+            itemsByOrderId.set(k.siparis_id, list)
+          }
+        }
 
         const ordersWithItems = sData.map((s: any) => ({
           ...s,
-          urunler: (kalemler || [])
-            .filter((k: any) => k.siparis_id === s.id)
-            .map((k: any) => ({ ad: k.urun_adi, adet: k.adet, fiyat: k.birim_fiyat }))
+          urunler: itemsByOrderId.get(s.id) || [],
         }))
         setSiparisler(ordersWithItems as any)
       } else {
@@ -126,35 +151,42 @@ export default function AdminDashboard() {
     })
   }, [siparisler, timeFilter])
 
-  // İstatistikler & KPIs
+  // İstatistikler & KPIs (İptal, iade ve ödeme hatası siparişleri net satıştan kesin olarak hariç tutulur)
   const stats = useMemo(() => {
-    const basariliSiparisler = filteredSiparisler.filter(
-      (s) => s.odeme_durumu === 'odendi' || s.durum === 'teslim_edildi' || s.durum === 'tamamlandi'
-    )
+    const basariliSiparisler = filteredSiparisler.filter(isCountableRevenueOrder)
+    const iptalIadeSiparisler = filteredSiparisler.filter(isCancelledOrRefundedOrder)
     const gerceklesenCiro = basariliSiparisler.reduce((sum, s) => sum + Number(s.toplam_tutar || 0), 0)
     const ortalamaSepet = basariliSiparisler.length > 0 ? Math.round(gerceklesenCiro / basariliSiparisler.length) : 0
-    const bekleyenSayisi = filteredSiparisler.filter((s) => s.durum === 'beklemede').length
-    const kargoBekleyenler = filteredSiparisler.filter((s) => s.durum === 'onaylandi' || s.durum === 'hazirlaniyor').length
-    const dekontBekleyenler = filteredSiparisler.filter((s) => s.dekont_url && s.odeme_durumu !== 'odendi').length
+    const bekleyenSayisi = filteredSiparisler.filter(
+      (s) => s.durum === 'beklemede' && s.odeme_durumu !== 'odeme_hatasi'
+    ).length
+    const kargoBekleyenler = filteredSiparisler.filter(
+      (s) =>
+        (s.durum === 'onaylandi' || s.durum === 'hazirlaniyor') &&
+        s.odeme_durumu !== 'odeme_hatasi'
+    ).length
+    const iptalIadeTutar = iptalIadeSiparisler.reduce((sum, s) => sum + Number(s.toplam_tutar || 0), 0)
     const basariOrani = filteredSiparisler.length > 0 ? Math.round((basariliSiparisler.length / filteredSiparisler.length) * 100) : 0
 
     return {
       ciro: gerceklesenCiro,
+      basariliSayisi: basariliSiparisler.length,
+      iptalIadeSayisi: iptalIadeSiparisler.length,
+      iptalIadeTutar,
       toplamSiparis: filteredSiparisler.length,
       ortalamaSepet,
       bekleyen: bekleyenSayisi,
       kargoBekleyen: kargoBekleyenler,
-      dekontBekleyen: dekontBekleyenler,
       basariOrani,
     }
   }, [filteredSiparisler])
 
-  // En Çok Satan Ürünler (Top 5)
+  // En Çok Satan Ürünler (Top 5 — sadece net satışlar)
   const topProducts = useMemo(() => {
     const urunMap: Record<string, { ad: string; adet: number; ciro: number }> = {}
 
     filteredSiparisler
-      .filter((s) => s.odeme_durumu === 'odendi' || s.durum === 'teslim_edildi' || s.durum === 'tamamlandi')
+      .filter(isCountableRevenueOrder)
       .forEach((s) => {
         if (Array.isArray(s.urunler)) {
           s.urunler.forEach((u) => {
@@ -171,7 +203,7 @@ export default function AdminDashboard() {
       .slice(0, 5)
   }, [filteredSiparisler])
 
-  // Aylık Ciro Grafiği (Son 6 Ay Trendi)
+  // Aylık Ciro Grafiği (Son 6 Ay Trendi — iptal/iade hariç)
   const chartData = useMemo(() => {
     const aylar = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
     const bugun = new Date()
@@ -184,7 +216,7 @@ export default function AdminDashboard() {
         return (
           d.getMonth() === hedefTarih.getMonth() &&
           d.getFullYear() === hedefTarih.getFullYear() &&
-          (s.odeme_durumu === 'odendi' || s.durum === 'teslim_edildi' || s.durum === 'tamamlandi')
+          isCountableRevenueOrder(s)
         )
       })
       const ayCiro = oAydakiSiparisler.reduce((sum, s) => sum + Number(s.toplam_tutar || 0), 0)
@@ -272,7 +304,7 @@ export default function AdminDashboard() {
             {stats.ciro.toLocaleString('tr-TR')} ₺
           </div>
           <div className="text-[11px] text-slate-400 font-medium mt-1">
-            {stats.toplamSiparis} siparişten gerçekleşen
+            {stats.basariliSayisi} net satış • {stats.iptalIadeSayisi} iptal/iade
           </div>
         </div>
 
@@ -304,25 +336,23 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Dekont Onayı */}
+        {/* İptal / İade Özeti */}
         <div
           className={`bg-white border border-slate-200 rounded-2xl p-6 relative overflow-hidden shadow-sm border-l-4 ${
-            stats.dekontBekleyen > 0 ? 'border-l-amber-500' : 'border-l-slate-300'
+            stats.iptalIadeSayisi > 0 ? 'border-l-rose-500' : 'border-l-slate-300'
           }`}
         >
-          <FileText size={72} className="absolute -right-3 -bottom-3 text-amber-500/10 pointer-events-none" />
+          <RotateCcw size={72} className="absolute -right-3 -bottom-3 text-rose-500/10 pointer-events-none" />
           <div className="text-slate-500 mb-1.5 font-display font-bold text-xs tracking-wider uppercase">
-            Dekont Bekleyen
+            İptal / İade
           </div>
           <div className="font-display font-black text-2xl sm:text-3xl text-slate-900">
-            {stats.dekontBekleyen}
+            {stats.iptalIadeSayisi}
           </div>
           <div className="text-[11px] text-slate-400 font-medium mt-1">
-            {stats.dekontBekleyen > 0 ? (
-              <span className="text-amber-600 font-semibold animate-pulse">Onay Bekliyor</span>
-            ) : (
-              'İncelenecek dekont yok'
-            )}
+            {stats.iptalIadeSayisi > 0
+              ? `${Math.round(stats.iptalIadeTutar).toLocaleString('tr-TR')} ₺ tutarında`
+              : 'İptal veya iade yok'}
           </div>
         </div>
       </div>

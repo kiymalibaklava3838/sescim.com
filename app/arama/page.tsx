@@ -13,7 +13,7 @@ export const revalidate = 0
 export async function generateMetadata({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }): Promise<Metadata> {
   const q = searchParams.q as string || ''
   return {
-    title: q ? `"${q}" için Arama Sonuçları | Sescim` : 'Arama | Sescim',
+    title: q ? `"${q}" için Arama Sonuçları` : 'Ürün Arama',
     description: q ? `"${q}" ürün arama sonuçları sescim.com'da.` : 'Ürün arama',
     robots: {
       index: false,

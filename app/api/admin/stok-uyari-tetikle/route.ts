@@ -1,94 +1,90 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabaseAdmin, akdagAdmin } from '@/lib/supabase'
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createAkdagAdminDb, verifyAdminRequest } from '@/lib/admin-api-auth'
 import { sendEmail } from '@/lib/send-email'
 import { stokBildirimHTML } from '@/lib/email'
 import { getSiteUrl } from '@/lib/site-url'
+import { resolveStock } from '@/lib/product-stock'
 
-// Admin yetki kontrolü
-async function isAdmin(req: NextRequest) {
-  const cookieStore = cookies()
-  const db = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        get(name: string) { return cookieStore.get(name)?.value },
-        set() {},
-        remove() {},
-      },
-    }
-  )
-
-  const { data: { user } } = await db.auth.getUser()
-  if (!user) return false
-
-  const { data } = await supabaseAdmin!
-    .from('site_admins')
-    .select('user_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  return !!data
-}
+export const dynamic = 'force-dynamic'
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await isAdmin(req))) {
-      return NextResponse.json({ error: 'Yetkisiz erişim' }, { status: 401 })
+    const auth = await verifyAdminRequest(req)
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status })
     }
-
-    const db = supabaseAdmin!
-    const akdagDb = akdagAdmin!
+    const { db } = auth
+    const akdagDb = createAkdagAdminDb()
     const siteUrl = getSiteUrl()
 
-    // Bekleyen tüm talepleri getir
-    const { data: talepler, error } = await db
+    const body = await req.json().catch(() => ({}))
+    const targetUrunId = typeof body?.urun_id === 'string' ? body.urun_id.trim() : ''
+
+    let talepQuery = db
       .from('stok_talepleri')
       .select('id, urun_id, email, telefon')
       .eq('durum', 'bekliyor')
 
+    if (targetUrunId) {
+      talepQuery = talepQuery.eq('urun_id', targetUrunId)
+    }
+
+    const { data: talepler, error } = await talepQuery
     if (error) throw error
 
     if (!talepler || talepler.length === 0) {
-      return NextResponse.json({ message: 'Bekleyen talep yok', islenen: 0 })
+      return NextResponse.json({ success: true, message: 'Bekleyen stok talebi bulunamadı.', islenen: 0 })
     }
 
-    let islenenAdet = 0
+    const urunIds = Array.from(new Set(talepler.map((t) => t.urun_id).filter(Boolean)))
 
-    // Talepleri ürün ID'lerine göre grupla, akdagDb'den tek sorguda çekmek için
-    const urunIds = Array.from(new Set(talepler.map(t => t.urun_id)))
-    
-    // Akdağ DB'den bu ürünlerin stok durumunu ve Sescim fiyatlar tablosundan kotalarını çek
-    const [{ data: urunler }, { data: pricingData }] = await Promise.all([
-      akdagDb.from('urunler').select('id, slug, ad, stok_durumu, stok_adedi, kritik_stok, fiyat').in('id', urunIds),
-      db.from('sescim_fiyatlar').select('urun_id, sescim_stok, sescim_stok_durumu, sescim_aktif').in('urun_id', urunIds)
+    const [{ data: akdagUrunler }, { data: sescimUrunler }, { data: pricingData }] = await Promise.all([
+      akdagDb
+        .from('urunler')
+        .select('id, slug, ad, stok_durumu, stok_adedi, kritik_stok, fiyat')
+        .in('id', urunIds),
+      db
+        .from('urunler')
+        .select('id, slug, ad, stok_durumu, stok_adedi, kritik_stok, fiyat')
+        .in('id', urunIds),
+      db
+        .from('sescim_fiyatlar')
+        .select('urun_id, sescim_stok, sescim_stok_durumu, sescim_aktif, sescim_fiyat')
+        .in('urun_id', urunIds),
     ])
 
-    if (!urunler) {
-      return NextResponse.json({ message: 'Ürün verisi okunamadı', islenen: 0 })
+    const productMap = new Map<string, any>()
+    for (const u of akdagUrunler || []) productMap.set(u.id, u)
+    for (const u of sescimUrunler || []) {
+      if (!productMap.has(u.id)) productMap.set(u.id, u)
     }
 
-    const { resolveStock } = await import('@/lib/product-stock')
     const pricingMap = new Map((pricingData || []).map((p: any) => [p.urun_id, p]))
 
-    const stoktakiUrunler = urunler.filter(u => {
-      const pricing = pricingMap.get(u.id)
-      if (pricing && pricing.sescim_aktif === false) return false
+    const orderableMap = new Map<string, any>()
+    for (const id of urunIds) {
+      const u = productMap.get(id)
+      if (!u) continue
+      const pricing = pricingMap.get(id)
+      if (pricing && pricing.sescim_aktif === false) continue
       const stock = resolveStock({
         ...u,
         sescim_stok: pricing?.sescim_stok,
         sescim_stok_durumu: pricing?.sescim_stok_durumu,
       })
-      return stock.isOrderable
-    })
-    const stoktaOlanUrunIdleri = stoktakiUrunler.map(u => u.id)
+      if (stock.isOrderable) {
+        orderableMap.set(id, {
+          ...u,
+          fiyat: pricing?.sescim_fiyat ?? u.fiyat,
+        })
+      }
+    }
 
-    // Sadece stokta olanların taleplerini filtrele
-    const gonderilecekTalepler = talepler.filter(t => stoktaOlanUrunIdleri.includes(t.urun_id))
+    const gonderilecekTalepler = talepler.filter((t) => orderableMap.has(t.urun_id))
+    let islenenAdet = 0
 
     for (const talep of gonderilecekTalepler) {
-      const urun = stoktakiUrunler.find(u => u.id === talep.urun_id)
+      const urun = orderableMap.get(talep.urun_id)
       if (talep.email && urun) {
         try {
           const urunSlug = urun.slug || urun.id
@@ -105,23 +101,25 @@ export async function POST(req: NextRequest) {
           console.error('[STOK BİLDİRİMİ] E-posta gönderilemedi:', mailErr)
         }
       }
-      
-      // Talebi "bildirildi" olarak işaretle
+
       await db
         .from('stok_talepleri')
         .update({ durum: 'bildirildi', updated_at: new Date().toISOString() })
         .eq('id', talep.id)
 
-      islenenAdet++
+      islenenAdet += 1
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      message: `${islenenAdet} adet stok uyarısı e-postası müşterilere başarıyla gönderildi.`,
-      islenen: islenenAdet 
+    return NextResponse.json({
+      success: true,
+      message:
+        islenenAdet > 0
+          ? `${islenenAdet} adet stok uyarısı e-postası müşterilere başarıyla gönderildi.`
+          : 'Seçili bekleyen ürünler henüz stoğa girmemiş görünüyor.',
+      islenen: islenenAdet,
     })
   } catch (error: any) {
     console.error('Stok uyarı API hatası:', error)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: error?.message || 'Sunucu hatası' }, { status: 500 })
   }
 }

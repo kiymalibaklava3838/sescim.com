@@ -9,6 +9,8 @@ import WorldBrandsTrustBanner from '@/components/WorldBrandsTrustBanner'
 import { getActiveParsedBanners } from '@/lib/banner-service'
 import dynamic from 'next/dynamic'
 
+export const revalidate = 1800 // 30 dakika Vercel Edge CDN önbelleği (banner kaydında anında revalidatePath('/'))
+
 const PersonalizedRecommendationsSection = dynamic(
   () => import('@/components/PersonalizedRecommendationsSection'),
   { ssr: false }
@@ -30,6 +32,9 @@ export default async function HomePage() {
 
   return (
     <div className="bg-slate-50 min-h-screen">
+      <h1 className="sr-only">
+        Sescim - Profesyonel Ses, Işık, Stüdyo ve DJ Ekipmanları Müzik Market
+      </h1>
 
       {/* HERO SLIDER AREA */}
       <HeroSlider initialSlides={initialBanners.length > 0 ? initialBanners : undefined} />

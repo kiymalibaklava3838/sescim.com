@@ -2,7 +2,7 @@ import FeaturedProducts from '@/components/FeaturedProducts';
 import { getSiteUrl } from '@/lib/site-url';
 
 export const metadata = {
-  title: 'Yeni Gelenler | Sescim',
+  title: 'Yeni Gelenler',
   description: 'Sescim mağazamıza eklenen en yeni profesyonel ses sistemleri, sahne ışıkları ve DJ ekipmanları.',
   alternates: {
     canonical: `${getSiteUrl()}/yeni-gelenler`,

@@ -11,11 +11,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { createPortal } from 'react-dom'
 import CartCrossSell from './CartCrossSell'
 import FreeShippingBar from './FreeShippingBar'
-import { isNewYearThemeEnabled } from '@/lib/seasonal-theme'
+import { useNewYearTheme } from './SeasonalThemeProvider'
 
 export default function CartDrawer() {
   const { isDrawerOpen, toggleDrawer } = useCartStore()
-  const newYearActive = isNewYearThemeEnabled()
+  const newYearActive = useNewYearTheme()
   const [items, setItems] = useState<CartItem[]>([])
   const [mounted, setMounted] = useState(false)
 

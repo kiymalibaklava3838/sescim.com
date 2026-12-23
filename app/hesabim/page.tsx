@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
-import { BANK_ACCOUNTS } from '@/lib/bank-accounts'
 import { getCarrierTrackingUrl } from '@/lib/shipping'
 import Link from 'next/link'
 import SafeProductImage from '@/components/SafeProductImage'
@@ -371,7 +370,8 @@ export default function HesabimPage() {
             .eq('user_id', session.user.id)
             .not('kupon_kodu', 'is', null)
             .neq('durum', 'iptal')
-            .neq('odeme_durumu', 'odeme_hatasi'),
+            .neq('odeme_durumu', 'odeme_hatasi')
+            .neq('odeme_durumu', 'iade_edildi'),
         ])
 
         if (userCouponsRes.data && userCouponsRes.data.length > 0) {
@@ -1126,6 +1126,30 @@ export default function HesabimPage() {
                                          <span className="text-slate-500">Ödeme:</span>
                                          <span className="text-slate-800 font-medium">{s.odeme_tipi === 'kart' ? 'Kredi Kartı' : 'Havale/EFT'}</span>
                                       </div>
+                                      {s.odeme_durumu === 'iade_edildi' && (
+                                        <div className="flex justify-between items-center text-xs pt-1.5 border-t border-slate-200">
+                                          <span className="text-slate-500">Ödeme Durumu:</span>
+                                          <span className="px-2 py-0.5 rounded-full font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">
+                                            Para İadesi Yapıldı
+                                          </span>
+                                        </div>
+                                      )}
+                                      {s.odeme_durumu === 'kismi_iade' && (
+                                        <div className="flex justify-between items-center text-xs pt-1.5 border-t border-slate-200">
+                                          <span className="text-slate-500">Ödeme Durumu:</span>
+                                          <span className="px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                            Kısmi İade
+                                          </span>
+                                        </div>
+                                      )}
+                                      {s.odeme_durumu === 'odeme_hatasi' && (
+                                        <div className="flex justify-between items-center text-xs pt-1.5 border-t border-slate-200">
+                                          <span className="text-slate-500">Ödeme Durumu:</span>
+                                          <span className="px-2 py-0.5 rounded-full font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                            Ödeme Başarısız
+                                          </span>
+                                        </div>
+                                      )}
                                    </div>
                                 </div>
 
@@ -1193,42 +1217,7 @@ export default function HesabimPage() {
                                 )}
                               </div>
 
-                              <div className="mt-6 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between border-t border-slate-100 pt-6">
-                                <div className="flex gap-4 w-full md:w-auto">
-                                  {s.dekont_url ? (
-                                    <div className="flex items-center gap-2 text-emerald-600 text-xs font-display font-bold px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                                      <CheckCircle size={16} /> Dekont Yüklendi
-                                      <a href={s.dekont_url} target="_blank" rel="noreferrer" className="ml-2 text-emerald-600 hover:text-emerald-500 transition-colors bg-white p-1 rounded-md shadow-sm border border-emerald-100" title="Dekontu Aç">
-                                        <FileText size={14} />
-                                      </a>
-                                    </div>
-                                  ) : s.odeme_tipi === 'havale' && s.durum !== 'iptal' && s.durum !== 'teslim_edildi' ? (
-                                    <label className="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-display font-bold text-xs uppercase tracking-wider transition-all shadow-sm cursor-pointer">
-                                      {uploadingId === s.id ? (
-                                        <>
-                                          <Loader2 size={14} className="animate-spin text-blue-600" />
-                                          <span>Yükleniyor...</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Upload size={14} className="text-blue-600" />
-                                          <span>Dekont Yükle</span>
-                                        </>
-                                      )}
-                                      <input
-                                        type="file"
-                                        accept="image/*,application/pdf"
-                                        className="hidden"
-                                        disabled={uploadingId === s.id}
-                                        onChange={(e) => {
-                                          const file = e.target.files?.[0]
-                                          if (file) handleReceiptUpload(s.id, file)
-                                        }}
-                                      />
-                                    </label>
-                                  ) : null}
-                                </div>
-
+                              <div className="mt-6 flex flex-col md:flex-row gap-4 items-start md:items-center justify-end border-t border-slate-100 pt-6">
                                 <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
                                   {/* Sipariş Fişi / PDF */}
                                   <Link

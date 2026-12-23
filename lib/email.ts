@@ -1,43 +1,84 @@
-import { BANK_ACCOUNTS } from './bank-accounts'
 import { getSiteUrl } from './site-url'
 import { getCarrierTrackingUrl } from './shipping'
 
-// ─── Ortak Stil ve Yardımcılar ───────────────────────────────────────────────
+// ─── Ortak Stil, Güvenli Kaçış ve Table-Based Yardımcılar ───────────────────
 
-const BASE_STYLE = `margin:0;padding:0;background-color:#0b0b0b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#e5e5e5`
+const FONT_STACK = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`
+const BASE_BODY_STYLE = `margin:0;padding:0;background-color:#f1f5f9;font-family:${FONT_STACK};color:#0f172a;-webkit-font-smoothing:antialiased;`
 
-function emailShell(content: string): string {
-  const siteUrl = getSiteUrl()
+function esc(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+type EmailVariant = 'customer' | 'admin'
+type StatusTone = 'green' | 'blue' | 'amber' | 'purple' | 'red'
+
+const TONE_MAP: Record<StatusTone, { bg: string; border: string; text: string }> = {
+  green: { bg: '#ecfdf5', border: '#a7f3d0', text: '#065f46' },
+  blue: { bg: '#eff6ff', border: '#bfdbfe', text: '#1e40af' },
+  amber: { bg: '#fffbeb', border: '#fde68a', text: '#92400e' },
+  purple: { bg: '#f5f3ff', border: '#ddd6fe', text: '#5b21b6' },
+  red: { bg: '#fef2f2', border: '#fecaca', text: '#991b1b' },
+}
+
+function emailShell(
+  content: string,
+  options?: { preheader?: string; variant?: EmailVariant }
+): string {
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
+  const variant = options?.variant ?? 'customer'
+  const preheader = options?.preheader ? esc(options.preheader) : 'Sescim.com bilgilendirme e-postası'
+  const year = new Date().getFullYear()
 
   return `<!DOCTYPE html>
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
   <title>sescim.com</title>
 </head>
-<body style="${BASE_STYLE}">
-  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color:#0b0b0b;padding:28px 12px">
+<body style="${BASE_BODY_STYLE}">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f1f5f9;">
+    ${preheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;margin:0;padding:28px 12px;">
     <tr>
-      <td align="center">
-        <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#141414;border:1px solid #262626;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,0.5)">
-          <!-- BRAND HEADER -->
+      <td align="center" valign="top">
+        <table role="presentation" width="600" border="0" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;border-collapse:separate;">
+          <!-- TOP BRAND ACCENT -->
           <tr>
-            <td style="padding:28px 28px 20px;border-bottom:1px solid #222;background-color:#111">
-              <table width="100%" border="0" cellpadding="0" cellspacing="0">
+            <td style="background-color:#DA291C;height:4px;line-height:4px;font-size:0;">&nbsp;</td>
+          </tr>
+
+          <!-- CORPORATE LOGO HEADER -->
+          <tr>
+            <td style="background-color:#ffffff;padding:22px 28px;border-bottom:1px solid #e2e8f0;">
+              <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
                 <tr>
-                  <td>
-                    <a href="${siteUrl}" style="text-decoration:none;display:inline-block">
-                      <span style="font-size:26px;font-weight:900;letter-spacing:1px;color:#ffffff;font-family:Arial,Helvetica,sans-serif">SES<span style="color:#DA291C">CİM</span><span style="color:#737373;font-size:15px;font-weight:400">.com</span></span>
+                  <td align="left" valign="middle" style="padding-right:12px;">
+                    <a href="${siteUrl}" target="_blank" style="text-decoration:none;display:inline-block;">
+                      <img src="${siteUrl}/logo.png" alt="Sescim" width="144" style="display:block;border:0;outline:none;text-decoration:none;width:144px;max-width:144px;height:auto;" />
                     </a>
-                    <div style="color:#888;font-size:11px;letter-spacing:0.18em;text-transform:uppercase;margin-top:3px">Yeni Nesil Müzik Market</div>
+                    <div style="font-family:${FONT_STACK};font-size:10px;line-height:14px;letter-spacing:0.14em;text-transform:uppercase;color:#64748b;margin-top:6px;font-weight:600;">
+                      Yeni Nesil Müzik Market
+                    </div>
                   </td>
-                  <td align="right" valign="top">
-                    <span style="display:inline-block;padding:4px 10px;border-radius:20px;background-color:rgba(218,41,28,0.12);color:#DA291C;border:1px solid rgba(218,41,28,0.3);font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase">
-                      Akdağ Elektronik Güvencesiyle
+                  ${
+                    variant === 'admin'
+                      ? `<td align="right" valign="middle">
+                    <span style="display:inline-block;padding:5px 11px;border-radius:999px;font-family:${FONT_STACK};font-size:10px;line-height:13px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;white-space:nowrap;background-color:#f1f5f9;color:#334155;border:1px solid #cbd5e1;">
+                      Yönetim Bildirimi
                     </span>
-                  </td>
+                  </td>`
+                      : ''
+                  }
                 </tr>
               </table>
             </td>
@@ -45,36 +86,45 @@ function emailShell(content: string): string {
 
           <!-- BODY CONTENT -->
           <tr>
-            <td style="padding:28px">
+            <td style="padding:30px 28px 26px;background-color:#ffffff;font-family:${FONT_STACK};color:#1e293b;">
               ${content}
             </td>
           </tr>
 
-          <!-- FOOTER -->
+          <!-- DARK SLATE CORPORATE FOOTER -->
           <tr>
-            <td style="background-color:#0e0e0e;border-top:1px solid #222;padding:28px 24px;text-align:center">
-              <div style="margin-bottom:14px">
-                <a href="${siteUrl}" style="color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;margin:0 10px">Ana Sayfa</a>
-                <span style="color:#333">•</span>
-                <a href="${siteUrl}/siparis-takip" style="color:#DA291C;text-decoration:none;font-weight:700;font-size:13px;margin:0 10px">Sipariş Takibi</a>
-                <span style="color:#333">•</span>
-                <a href="${siteUrl}/iletisim" style="color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;margin:0 10px">İletişim</a>
-              </div>
-
-              <div style="margin-bottom:12px">
-                <a href="tel:+908503053870" style="color:#ffffff;font-size:15px;font-weight:700;text-decoration:none">📞 0850 305 38 70</a>
-                <span style="color:#444;margin:0 8px">|</span>
-                <a href="mailto:info@sescim.com" style="color:#DA291C;font-size:14px;font-weight:600;text-decoration:none">✉️ info@sescim.com</a>
-              </div>
-
-              <div style="color:#666;font-size:11px;line-height:1.6;margin-bottom:8px">
-                Cumhuriyet Mah. Sur Cad. No:17/A, Melikgazi / Kayseri
-              </div>
-
-              <div style="color:#444;font-size:10px;line-height:1.5">
-                © ${new Date().getFullYear()} sescim.com — Mustafa Akdağ - Akdağ Elektronik<br>
-                Bu otomatik bir bilgilendirme e-postasıdır.
-              </div>
+            <td style="background-color:#0f172a;padding:26px 24px;text-align:center;font-family:${FONT_STACK};">
+              <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" style="padding-bottom:14px;font-size:12px;line-height:18px;">
+                    <a href="${siteUrl}" style="color:#ffffff;text-decoration:none;font-weight:700;margin:0 8px;">Ana Sayfa</a>
+                    <span style="color:#475569;">•</span>
+                    <a href="${siteUrl}/siparis-takip" style="color:#f87171;text-decoration:none;font-weight:700;margin:0 8px;">Sipariş Takibi</a>
+                    <span style="color:#475569;">•</span>
+                    <a href="${siteUrl}/hesabim" style="color:#cbd5e1;text-decoration:none;font-weight:600;margin:0 8px;">Hesabım</a>
+                    <span style="color:#475569;">•</span>
+                    <a href="${siteUrl}/iletisim" style="color:#cbd5e1;text-decoration:none;font-weight:600;margin:0 8px;">İletişim</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding-bottom:10px;font-size:13px;line-height:20px;">
+                    <a href="tel:+908503053870" style="color:#ffffff;font-weight:700;text-decoration:none;">0850 305 38 70</a>
+                    <span style="color:#475569;margin:0 8px;">|</span>
+                    <a href="mailto:info@sescim.com" style="color:#f87171;font-weight:600;text-decoration:none;">info@sescim.com</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="color:#94a3b8;font-size:11px;line-height:17px;padding-bottom:8px;">
+                    Cumhuriyet Mah. Sur Cad. No:17/A, Melikgazi / Kayseri
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="color:#64748b;font-size:10px;line-height:15px;">
+                    © ${year} Sescim<br>
+                    Bu otomatik bir bilgilendirme e-postasıdır.
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
         </table>
@@ -85,28 +135,58 @@ function emailShell(content: string): string {
 </html>`
 }
 
-function header(baslik: string, alt?: string): string {
+function header(baslik: string, altHtml?: string): string {
   return `
-  <div style="margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid #222">
-    <h1 style="color:#ffffff;font-size:22px;font-weight:800;margin:0 0 6px 0;letter-spacing:-0.01em">${baslik}</h1>
-    ${alt ? `<div style="color:#a3a3a3;font-size:13px;margin:0">${alt}</div>` : ''}
-  </div>`
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:20px;">
+    <tr>
+      <td style="padding-bottom:16px;border-bottom:1px solid #e2e8f0;">
+        <h1 style="margin:0 0 6px 0;font-family:${FONT_STACK};font-size:22px;line-height:28px;font-weight:800;color:#0f172a;letter-spacing:-0.015em;">
+          ${baslik}
+        </h1>
+        ${altHtml ? `<div style="font-family:${FONT_STACK};font-size:13px;line-height:19px;color:#64748b;">${altHtml}</div>` : ''}
+      </td>
+    </tr>
+  </table>`
 }
 
 function infoBox(content: string): string {
-  return `<div style="background-color:#1a1a1a;border:1px solid #2a2a2a;border-radius:8px;padding:18px 20px;margin-bottom:18px">${content}</div>`
+  return `
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:16px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;">
+    <tr>
+      <td style="padding:16px 18px;font-family:${FONT_STACK};font-size:14px;line-height:22px;color:#334155;">
+        ${content}
+      </td>
+    </tr>
+  </table>`
 }
 
 function label(text: string): string {
-  return `<div style="color:#737373;font-size:10px;letter-spacing:0.2em;text-transform:uppercase;font-weight:700;margin-bottom:8px">${text}</div>`
+  return `<div style="font-family:${FONT_STACK};color:#64748b;font-size:10px;line-height:14px;letter-spacing:0.16em;text-transform:uppercase;font-weight:800;margin-bottom:8px;">${text}</div>`
 }
 
-function statusBadge(renk: string, ikon: string, metin: string): string {
+function statusBadge(tone: StatusTone, ikon: string, metin: string): string {
+  const c = TONE_MAP[tone]
   return `
-  <div style="background-color:${renk}18;border:1px solid ${renk}44;border-radius:8px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px">
-    <span style="font-size:20px;line-height:1">${ikon}</span>
-    <span style="color:${renk};font-size:14px;font-weight:700">${metin}</span>
-  </div>`
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background-color:${c.bg};border:1px solid ${c.border};border-radius:10px;border-collapse:separate;">
+    <tr>
+      <td width="34" valign="middle" style="padding:13px 0 13px 16px;font-size:18px;line-height:18px;">${ikon}</td>
+      <td valign="middle" style="padding:13px 16px 13px 8px;font-family:${FONT_STACK};color:${c.text};font-size:13px;line-height:19px;font-weight:700;">${metin}</td>
+    </tr>
+  </table>`
+}
+
+function ctaButton(href: string, text: string, variant: 'primary' | 'secondary' = 'primary'): string {
+  const bg = variant === 'primary' ? '#DA291C' : '#0f172a'
+  return `
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:18px 0 6px;">
+    <tr>
+      <td align="center">
+        <a href="${esc(href)}" target="_blank" style="display:inline-block;padding:13px 28px;background-color:${bg};color:#ffffff;text-decoration:none;font-family:${FONT_STACK};font-size:14px;line-height:18px;font-weight:700;border-radius:8px;letter-spacing:0.01em;">
+          ${text}
+        </a>
+      </td>
+    </tr>
+  </table>`
 }
 
 // ─── Sipariş Ürün Tablosu ─────────────────────────────────────────────────────
@@ -118,41 +198,51 @@ export interface SiparisItem {
   fotograf?: string
 }
 
-function urunTablosu(urunler: SiparisItem[], toplam_tutar: number): string {
-  const satirlar = urunler.map(u => `
+function urunTablosu(urunler: SiparisItem[], toplam_tutar: number, totalLabel = 'Toplam Tutar'): string {
+  const satirlar = urunler
+    .map(
+      (u) => `
     <tr>
-      <td style="padding:12px 10px;border-bottom:1px solid #222;color:#ffffff;font-size:13px;font-weight:500">
-        <div style="display:flex;align-items:center;gap:10px">
-          ${u.fotograf ? `<img src="${u.fotograf}" alt="${u.ad}" style="width:40px;height:40px;object-fit:cover;border-radius:4px;border:1px solid #333;background:#fff" />` : ''}
-          <span>${u.ad}</span>
-        </div>
+      <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-family:${FONT_STACK};font-size:13px;line-height:18px;font-weight:600;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            ${
+              u.fotograf
+                ? `<td width="52" valign="middle" style="padding-right:10px;">
+                    <img src="${esc(u.fotograf)}" alt="${esc(u.ad)}" width="44" height="44" style="display:block;width:44px;height:44px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0;background-color:#ffffff;" />
+                   </td>`
+                : ''
+            }
+            <td valign="middle" style="font-family:${FONT_STACK};font-size:13px;line-height:18px;color:#0f172a;font-weight:600;">
+              ${esc(u.ad)}
+            </td>
+          </tr>
+        </table>
       </td>
-      <td style="padding:12px 10px;border-bottom:1px solid #222;color:#a3a3a3;font-size:13px;text-align:center">×${u.adet}</td>
-      <td style="padding:12px 10px;border-bottom:1px solid #222;color:#ffffff;font-size:13px;font-weight:700;text-align:right">${(u.fiyat * u.adet).toLocaleString('tr-TR')} ₺</td>
-    </tr>`).join('')
+      <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;color:#475569;font-family:${FONT_STACK};font-size:13px;text-align:center;white-space:nowrap;">×${u.adet}</td>
+      <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-family:${FONT_STACK};font-size:13px;font-weight:700;text-align:right;white-space:nowrap;">${(u.fiyat * u.adet).toLocaleString('tr-TR')} ₺</td>
+    </tr>`
+    )
+    .join('')
 
   return `
-  <div style="background-color:#181818;border:1px solid #262626;border-radius:8px;margin-bottom:20px;overflow:hidden">
-    <div style="padding:12px 18px;background-color:#1f1f1f;border-bottom:1px solid #262626">
-      ${label('Sipariş Kalemleri')}
-    </div>
-    <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-      <thead>
-        <tr style="background-color:#161616">
-          <th style="padding:10px 10px;color:#737373;font-size:10px;text-align:left;font-weight:700;text-transform:uppercase;letter-spacing:0.1em">Ürün</th>
-          <th style="padding:10px 10px;color:#737373;font-size:10px;text-align:center;font-weight:700;text-transform:uppercase;letter-spacing:0.1em">Adet</th>
-          <th style="padding:10px 10px;color:#737373;font-size:10px;text-align:right;font-weight:700;text-transform:uppercase;letter-spacing:0.1em">Tutar</th>
-        </tr>
-      </thead>
-      <tbody>${satirlar}</tbody>
-      <tfoot>
-        <tr style="background-color:#1a1a1a">
-          <td colspan="2" style="padding:14px 12px;color:#888;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em">Toplam Tutar</td>
-          <td style="padding:14px 12px;color:#DA291C;font-size:18px;font-weight:900;text-align:right">${toplam_tutar.toLocaleString('tr-TR')} ₺</td>
-        </tr>
-      </tfoot>
-    </table>
-  </div>`
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;border-collapse:separate;">
+    <tr>
+      <td colspan="3" style="padding:10px 14px;background-color:#f8fafc;border-bottom:1px solid #e2e8f0;">
+        <div style="font-family:${FONT_STACK};color:#64748b;font-size:10px;line-height:14px;letter-spacing:0.16em;text-transform:uppercase;font-weight:800;">Sipariş Kalemleri</div>
+      </td>
+    </tr>
+    <tr style="background-color:#ffffff;">
+      <th align="left" style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;font-family:${FONT_STACK};font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Ürün</th>
+      <th align="center" style="padding:9px 10px;border-bottom:1px solid #e2e8f0;color:#64748b;font-family:${FONT_STACK};font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Adet</th>
+      <th align="right" style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;font-family:${FONT_STACK};font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">Tutar</th>
+    </tr>
+    ${satirlar}
+    <tr style="background-color:#f8fafc;">
+      <td colspan="2" style="padding:14px;color:#334155;font-family:${FONT_STACK};font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;">${esc(totalLabel)}</td>
+      <td style="padding:14px;color:#DA291C;font-family:${FONT_STACK};font-size:18px;font-weight:900;text-align:right;white-space:nowrap;">${toplam_tutar.toLocaleString('tr-TR')} ₺</td>
+    </tr>
+  </table>`
 }
 
 // ─── Kargo Firması Tespiti ─────────────────────────────────────────────────────
@@ -215,7 +305,7 @@ export interface SiparisEmailData {
 }
 
 export function musterionayHTML(data: SiparisEmailData): string {
-  const siteUrl = getSiteUrl()
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
   const odemeLabel: Record<string, string> = {
     kredi_karti: 'Kredi / Banka Kartı',
     kart: 'Kredi / Banka Kartı',
@@ -223,26 +313,18 @@ export function musterionayHTML(data: SiparisEmailData): string {
     whatsapp: 'WhatsApp Siparişi',
   }
 
-  const bankAccountsHTML = BANK_ACCOUNTS.map(bank => `
-    <div style="margin-top:10px;padding:12px 14px;background-color:#141414;border-left:3px solid #DA291C;border-radius:4px">
-      <div style="color:#888;font-size:10px;text-transform:uppercase;font-weight:700;margin-bottom:3px">${bank.bankName} ${bank.branch ? `(${bank.branch})` : ''}</div>
-      <div style="color:#ddd;font-size:13px;line-height:1.6">
-        IBAN: <strong style="color:#DA291C;letter-spacing:0.5px">${bank.iban}</strong><br>
-        Alıcı: <strong style="color:#fff">${bank.accountHolder}</strong>
-      </div>
-    </div>`).join('')
-
-  return emailShell(`
-    ${header('Siparişiniz Alındı! 🎵', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#22c55e', '✅', 'Siparişiniz başarıyla alındı. En kısa sürede işleme alınacaktır.')}
+  return emailShell(
+    `
+    ${header('Siparişiniz Alındı!', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('green', '✅', 'Siparişiniz başarıyla alındı. En kısa sürede işleme alınacaktır.')}
 
     ${infoBox(`
       ${label('Müşteri ve Teslimat Bilgisi')}
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        <strong style="color:#fff;font-size:15px">${data.ad_soyad}</strong><br>
-        ✉️ ${data.email}<br>
-        📞 ${data.telefon}
-        ${data.is_bayi ? `<br>🏢 Bayi: <strong style="color:#DA291C">${data.bayi_adi}</strong>` : ''}
+      <div style="color:#334155;font-size:14px;line-height:23px;">
+        <strong style="color:#0f172a;font-size:15px;">${esc(data.ad_soyad)}</strong><br>
+        ${esc(data.email)}<br>
+        ${esc(data.telefon)}
+        ${data.is_bayi && data.bayi_adi ? `<br>Bayi: <strong style="color:#DA291C;">${esc(data.bayi_adi)}</strong>` : ''}
       </div>
     `)}
 
@@ -250,30 +332,36 @@ export function musterionayHTML(data: SiparisEmailData): string {
 
     ${infoBox(`
       ${label('Ödeme Detayı')}
-      <div style="color:#ddd;font-size:14px">
-        Yöntem: <strong style="color:#fff">${odemeLabel[data.odeme_tipi] || data.odeme_tipi}</strong>
+      <div style="color:#334155;font-size:14px;">
+        Yöntem: <strong style="color:#0f172a;">${esc(odemeLabel[data.odeme_tipi] || data.odeme_tipi)}</strong>
       </div>
-      ${data.odeme_tipi === 'havale' ? `
-      <div style="margin-top:16px;padding-top:16px;border-top:1px solid #2a2a2a">
-        <div style="color:#fff;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px">Banka Hesap Bilgilerimiz</div>
-        ${bankAccountsHTML}
-        <div style="margin-top:12px;padding:10px 14px;background-color:rgba(218,41,28,0.1);border-radius:4px;border:1px dashed #DA291C;font-size:12px;color:#DA291C">
-          ⚠️ <strong>Önemli:</strong> Lütfen havale/EFT açıklama kısmına yalnızca <strong>${data.siparis_no}</strong> yazınız.
-        </div>
-      </div>` : ''}
+      ${
+        data.odeme_tipi === 'havale'
+          ? `
+      <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-top:12px;background-color:#fef2f2;border:1px dashed #DA291C;border-radius:6px;border-collapse:separate;">
+        <tr>
+          <td style="padding:10px 14px;font-family:${FONT_STACK};font-size:12px;line-height:18px;color:#991b1b;">
+            Havale / EFT ödeme bilgilerimiz WhatsApp destek hattımız (<strong>0850 305 38 70</strong>) üzerinden sizinle paylaşılacaktır.
+          </td>
+        </tr>
+      </table>`
+          : ''
+      }
     `)}
 
-    ${data.notlar ? infoBox(`
+    ${
+      data.notlar
+        ? infoBox(`
       ${label('Sipariş Notunuz')}
-      <div style="color:#ccc;font-size:13px;font-style:italic">"${data.notlar}"</div>
-    `) : ''}
+      <div style="color:#475569;font-size:13px;font-style:italic;">&ldquo;${esc(data.notlar)}&rdquo;</div>
+    `)
+        : ''
+    }
 
-    <div style="text-align:center;padding:12px 0">
-      <a href="${siteUrl}/siparis-takip?kod=${data.siparis_no}" style="display:inline-block;padding:14px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:6px;box-shadow:0 4px 14px rgba(218,41,28,0.3)">
-        Sipariş Durumunu Takip Et →
-      </a>
-    </div>
-  `)
+    ${ctaButton(`${siteUrl}/siparis-takip?kod=${encodeURIComponent(data.siparis_no)}`, 'Sipariş Durumunu Takip Et &rarr;')}
+  `,
+    { preheader: `#${data.siparis_no} numaralı siparişiniz başarıyla alındı.` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -281,24 +369,21 @@ export function musterionayHTML(data: SiparisEmailData): string {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function siparisOnaylandiHTML(data: { siparis_no: string; ad_soyad: string }): string {
-  const siteUrl = getSiteUrl()
-  return emailShell(`
-    ${header('Siparişiniz Onaylandı 🎉', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#3b82f6', '🔵', 'Siparişiniz operasyon ekibimiz tarafından onaylandı.')}
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
+  return emailShell(
+    `
+    ${header('Siparişiniz Onaylandı', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('blue', '🔵', 'Siparişiniz operasyon ekibimiz tarafından onaylandı.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişiniz onaylanmış olup depo hazırlık sürecine alınmıştır.
-        Ürününüz en yüksek korumayla özenle ambalajlanacak ve kargoya teslim edilecektir.<br><br>
-        Kargoya verildiğinde takip numaranız e-posta ve SMS yoluyla paylaşılacaktır.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişiniz onaylanmış olup depo hazırlık sürecine alınmıştır.
+      Ürününüz yüksek korumayla özenle ambalajlanacak ve kargoya teslim edilecektir.<br><br>
+      Kargoya verildiğinde takip numaranız e-posta ve SMS yoluyla paylaşılacaktır.
     `)}
-    <div style="text-align:center;padding:12px 0">
-      <a href="${siteUrl}/siparis-takip?kod=${data.siparis_no}" style="display:inline-block;padding:12px 24px;background-color:#222;border:1px solid #333;color:#ffffff;text-decoration:none;font-weight:600;font-size:13px;border-radius:6px">
-        Siparişimi Takip Et
-      </a>
-    </div>
-  `)
+    ${ctaButton(`${siteUrl}/siparis-takip?kod=${encodeURIComponent(data.siparis_no)}`, 'Siparişimi Takip Et', 'secondary')}
+  `,
+    { preheader: `#${data.siparis_no} numaralı siparişiniz onaylandı.` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -306,23 +391,20 @@ export function siparisOnaylandiHTML(data: { siparis_no: string; ad_soyad: strin
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function siparisHazirlaniyorHTML(data: { siparis_no: string; ad_soyad: string }): string {
-  const siteUrl = getSiteUrl()
-  return emailShell(`
-    ${header('Siparişiniz Paketleniyor 📦', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#f59e0b', '📦', 'Siparişiniz teknik ekibimizce kontrol edilip paketleniyor.')}
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
+  return emailShell(
+    `
+    ${header('Siparişiniz Paketleniyor', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('amber', '📦', 'Siparişiniz teknik ekibimizce kontrol edilip paketleniyor.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişinizdeki müzik ekipmanlarınız son kalite kontrolleri yapılarak darbeye dayanıklı şekilde paketlenmektedir.
-        Günün kargo sevkiyat saatinde anlaşmalı kargo firmamıza teslim edilecektir.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişinizdeki müzik ekipmanlarınız son kalite kontrolleri yapılarak darbeye dayanıklı şekilde paketlenmektedir.
+      Günün kargo sevkiyat saatinde anlaşmalı kargo firmamıza teslim edilecektir.
     `)}
-    <div style="text-align:center;padding:8px 0">
-      <a href="${siteUrl}/siparis-takip?kod=${data.siparis_no}" style="display:inline-block;padding:12px 24px;background-color:#222;border:1px solid #333;color:#ffffff;text-decoration:none;font-weight:600;font-size:13px;border-radius:6px">
-        Sipariş Detayı
-      </a>
-    </div>
-  `)
+    ${ctaButton(`${siteUrl}/siparis-takip?kod=${encodeURIComponent(data.siparis_no)}`, 'Sipariş Detayı', 'secondary')}
+  `,
+    { preheader: `#${data.siparis_no} numaralı siparişiniz paketleniyor.` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -335,41 +417,42 @@ export function siparisKargolandiHTML(data: {
   kargo_takip_no?: string
   kargo_firmasi?: string
 }): string {
-  const siteUrl = getSiteUrl()
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
   const takip = data.kargo_takip_no ? kargoTakipLinki(data.kargo_takip_no, data.kargo_firmasi) : null
 
-  const takipSection = data.kargo_takip_no ? `
-    ${infoBox(`
+  const takipSection = data.kargo_takip_no
+    ? infoBox(`
       ${label('Kargo Takip Bilgileri')}
-      <div style="color:#ddd;font-size:14px;margin-bottom:14px">
-        Kargo Takip Kodu: <strong style="color:#DA291C;font-size:16px;font-family:monospace;letter-spacing:1px">${data.kargo_takip_no}</strong>
-        ${takip ? `<br><span style="color:#888;font-size:13px">Kargo Firması: <strong style="color:#fff">${takip.firma}</strong></span>` : ''}
+      <div style="color:#334155;font-size:14px;line-height:22px;">
+        Kargo Takip Kodu: <strong style="color:#DA291C;font-size:16px;font-family:'Courier New',Courier,monospace;letter-spacing:1px;">${esc(data.kargo_takip_no)}</strong>
+        ${takip ? `<br><span style="color:#64748b;font-size:13px;">Kargo Firması: <strong style="color:#0f172a;">${esc(takip.firma)}</strong></span>` : ''}
       </div>
-      ${takip ? `
-      <div style="text-align:center;padding:6px 0">
-        <a href="${takip.url}" style="display:inline-block;padding:14px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:6px;box-shadow:0 4px 14px rgba(218,41,28,0.3)">
-          🚚 Kargonuzu Canlı Takip Edin →
-        </a>
-      </div>` : ''}
-    `)}` : ''
+      ${takip ? ctaButton(takip.url, 'Kargonuzu Canlı Takip Edin &rarr;') : ''}
+    `)
+    : ''
 
-  return emailShell(`
-    ${header('Siparişiniz Yola Çıktı! 🚚', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#8b5cf6', '🚀', 'Siparişiniz kargo şubesine teslim edildi ve yola çıktı.')}
+  return emailShell(
+    `
+    ${header('Siparişiniz Yola Çıktı!', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('purple', '🚚', 'Siparişiniz kargo şubesine teslim edildi ve yola çıktı.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişiniz başarıyla kargoya verilmiştir.
-        Kargonuz teslimat adresinize ulaştırılmak üzere hareket halindedir.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişiniz başarıyla kargoya verilmiştir.
+      Kargonuz teslimat adresinize ulaştırılmak üzere hareket halindedir.
     `)}
     ${takipSection}
-    <div style="text-align:center;padding:8px 0">
-      <a href="${siteUrl}/siparis-takip?kod=${data.siparis_no}" style="color:#888;font-size:12px;text-decoration:underline">
+    <div style="text-align:center;padding-top:8px;">
+      <a href="${siteUrl}/siparis-takip?kod=${encodeURIComponent(data.siparis_no)}" style="color:#64748b;font-size:12px;text-decoration:underline;">
         Sescim Sipariş Takip Sayfasına Git
       </a>
     </div>
-  `)
+  `,
+    {
+      preheader: data.kargo_takip_no
+        ? `#${data.siparis_no} kargoya verildi. Takip no: ${data.kargo_takip_no}`
+        : `#${data.siparis_no} numaralı siparişiniz kargoya verildi.`,
+    }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -377,27 +460,30 @@ export function siparisKargolandiHTML(data: {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function siparisTeslimEdildiHTML(data: { siparis_no: string; ad_soyad: string }): string {
-  const siteUrl = getSiteUrl()
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
 
-  return emailShell(`
-    ${header('Siparişiniz Teslim Edildi 🎉', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#22c55e', '✨', 'Siparişiniz adresinize başarıyla ulaştı.')}
+  return emailShell(
+    `
+    ${header('Siparişiniz Teslim Edildi', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('green', '✨', 'Siparişiniz adresinize başarıyla ulaştı.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişiniz kargo görevlisi tarafından teslim edilmiştir.
-        Bizi tercih ettiğiniz için teşekkür eder, müzik dolu güzel günlerde keyifle kullanmanızı dileriz! 🎶<br><br>
-        Herhangi bir soru veya destek talebiniz olursa her zaman buradayız.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişiniz kargo görevlisi tarafından teslim edilmiştir.
+      Bizi tercih ettiğiniz için teşekkür eder, müzik dolu güzel günlerde keyifle kullanmanızı dileriz!<br><br>
+      Herhangi bir soru veya destek talebiniz olursa her zaman buradayız.
     `)}
-    <div style="background-color:#181818;border:1px solid #262626;border-radius:8px;padding:24px;margin-bottom:18px;text-align:center">
-      <div style="color:#fff;font-size:15px;font-weight:700;margin-bottom:8px">Yeni Ekipmanlar ve Fırsatlar Sizi Bekliyor</div>
-      <div style="color:#888;font-size:13px;margin-bottom:18px">Stüdyo ve sahne ekipmanlarında haftanın öne çıkan fırsatlarını keşfedin.</div>
-      <a href="${siteUrl}/urunler" style="display:inline-block;padding:12px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;border-radius:6px">
-        Alışverişe Devam Et →
-      </a>
-    </div>
-  `)
+    <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;">
+      <tr>
+        <td align="center" style="padding:22px 20px;">
+          <div style="color:#0f172a;font-size:15px;font-weight:800;margin-bottom:6px;">Yeni Ekipmanlar ve Fırsatlar Sizi Bekliyor</div>
+          <div style="color:#64748b;font-size:13px;margin-bottom:14px;">Stüdyo ve sahne ekipmanlarında haftanın öne çıkan fırsatlarını keşfedin.</div>
+          ${ctaButton(`${siteUrl}/urunler`, 'Alışverişe Devam Et &rarr;')}
+        </td>
+      </tr>
+    </table>
+  `,
+    { preheader: `#${data.siparis_no} numaralı siparişiniz teslim edildi. Keyifle kullanın!` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -405,25 +491,26 @@ export function siparisTeslimEdildiHTML(data: { siparis_no: string; ad_soyad: st
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function siparisIptalHTML(data: { siparis_no: string; ad_soyad: string }): string {
-  return emailShell(`
-    ${header('Siparişiniz İptal Edildi', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#ef4444', '❌', 'Siparişiniz iptal edilmiştir.')}
+  return emailShell(
+    `
+    ${header('Siparişiniz İptal Edildi', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('red', '❌', 'Siparişiniz iptal edilmiştir.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişiniz talebiniz veya ödeme zaman aşımı nedeniyle iptal edilmiştir.<br><br>
-        Eğer kartınızdan veya hesabınızdan herhangi bir çekim gerçekleştiyse, tutar bankanızın işlem süresine bağlı olarak 1-3 iş günü içinde iade edilecektir.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişiniz talebiniz veya ödeme zaman aşımı nedeniyle iptal edilmiştir.<br><br>
+      Eğer kartınızdan veya hesabınızdan herhangi bir çekim gerçekleştiyse, tutar bankanızın işlem süresine bağlı olarak 1-3 iş günü içinde iade edilecektir.
     `)}
     ${infoBox(`
       ${label('Destek & İletişim')}
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
+      <div style="color:#334155;font-size:13px;line-height:22px;">
         Bu işlemde bir yanlışlık olduğunu düşünüyorsanız müşteri hizmetlerimizle iletişime geçebilirsiniz:<br>
-        📞 <a href="tel:+908503053870" style="color:#DA291C;text-decoration:none;font-weight:600">0850 305 38 70</a><br>
-        ✉️ <a href="mailto:info@sescim.com" style="color:#DA291C;text-decoration:none;font-weight:600">info@sescim.com</a>
+        <a href="tel:+908503053870" style="color:#DA291C;text-decoration:none;font-weight:700;">0850 305 38 70</a> &nbsp;|&nbsp;
+        <a href="mailto:info@sescim.com" style="color:#DA291C;text-decoration:none;font-weight:700;">info@sescim.com</a>
       </div>
     `)}
-  `)
+  `,
+    { preheader: `#${data.siparis_no} numaralı siparişiniz iptal edildi.` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -435,32 +522,35 @@ export function odemeBasarisizHTML(data: {
   ad_soyad: string
   hata_nedeni?: string
 }): string {
-  const siteUrl = getSiteUrl()
-  return emailShell(`
-    ${header('Ödemeniz Alınamadı ⚠️', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#f59e0b', '💳', 'Kart ödemesi bankanız tarafından onaylanmadı.')}
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
+  return emailShell(
+    `
+    ${header('Ödemeniz Alınamadı', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('amber', '⚠️', 'Kart ödemesi bankanız tarafından onaylanmadı.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişiniz için gerçekleştirdiğiniz kart ödemesi bankanız tarafından onaylanmadı.<br>
-        ${data.hata_nedeni ? `<div style="background-color:#202020;padding:10px 14px;border-left:3px solid #f59e0b;margin:12px 0;font-size:13px;color:#fcd34d">Banka Mesajı: <strong>${data.hata_nedeni}</strong></div>` : ''}
-        Siparişiniz iptal edilmemiş olup, farklı bir kredi kartı ile veya Havale / EFT yöntemiyle ödemenizi kolayca tamamlayabilirsiniz.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişiniz için gerçekleştirdiğiniz kart ödemesi bankanız tarafından onaylanmadı.
+      ${
+        data.hata_nedeni
+          ? `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:12px 0;background-color:#fffbeb;border:1px solid #fde68a;border-left:3px solid #d97706;border-radius:6px;border-collapse:separate;">
+              <tr><td style="padding:10px 14px;font-family:${FONT_STACK};font-size:13px;color:#92400e;">Banka Mesajı: <strong>${esc(data.hata_nedeni)}</strong></td></tr>
+             </table>`
+          : '<br><br>'
+      }
+      Siparişiniz iptal edilmemiş olup, farklı bir kredi kartı ile veya Havale / EFT yöntemiyle ödemenizi kolayca tamamlayabilirsiniz.
     `)}
-    <div style="text-align:center;padding:12px 0">
-      <a href="${siteUrl}/odeme" style="display:inline-block;padding:14px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:6px;box-shadow:0 4px 14px rgba(218,41,28,0.3)">
-        Ödemeyi Tekrar Dene →
-      </a>
-    </div>
+    ${ctaButton(`${siteUrl}/odeme`, 'Ödemeyi Tekrar Dene &rarr;')}
     ${infoBox(`
       ${label('Destek & İletişim')}
-      <div style="color:#ddd;font-size:13px;line-height:1.8">
+      <div style="color:#334155;font-size:13px;line-height:22px;">
         Herhangi bir soru veya destek talebiniz olursa müşteri hizmetlerimizle iletişime geçebilirsiniz:<br>
-        📞 <a href="tel:+908503053870" style="color:#DA291C;text-decoration:none;font-weight:600">0850 305 38 70</a> | 
-        ✉️ <a href="mailto:info@sescim.com" style="color:#DA291C;text-decoration:none;font-weight:600">info@sescim.com</a>
+        <a href="tel:+908503053870" style="color:#DA291C;text-decoration:none;font-weight:700;">0850 305 38 70</a> &nbsp;|&nbsp;
+        <a href="mailto:info@sescim.com" style="color:#DA291C;text-decoration:none;font-weight:700;">info@sescim.com</a>
       </div>
     `)}
-  `)
+  `,
+    { preheader: `#${data.siparis_no} ödemesi alınamadı. Farklı bir yöntemle tekrar deneyebilirsiniz.` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -472,24 +562,25 @@ export function odemeOnaylandiHTML(data: {
   ad_soyad: string
   toplam_tutar: number
 }): string {
-  const siteUrl = getSiteUrl()
-  return emailShell(`
-    ${header('Ödemeniz Başarıyla Alındı 💳', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#22c55e', '💳', 'Kart ödemeniz güvenli altyapımız (PayTR) üzerinden tahsil edildi.')}
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
+  return emailShell(
+    `
+    ${header('Ödemeniz Başarıyla Alındı', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('green', '💳', 'Kart ödemeniz güvenli altyapımız (PayTR) üzerinden tahsil edildi.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişinize ait <strong style="color:#DA291C;font-size:16px">${data.toplam_tutar.toLocaleString('tr-TR')} ₺</strong> tutarındaki kart ödemeniz başarıyla tamamlandı.<br><br>
-        Siparişiniz depomuzda hazırlanarak en kısa sürede kargoya teslim edilecektir.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişinize ait <strong style="color:#DA291C;font-size:16px;">${data.toplam_tutar.toLocaleString('tr-TR')} ₺</strong> tutarındaki kart ödemeniz başarıyla tamamlandı.<br><br>
+      Siparişiniz depomuzda hazırlanarak en kısa sürede kargoya teslim edilecektir.
     `)}
-    <div style="text-align:center;padding:10px 0">
-      <a href="${siteUrl}/siparis-takip?kod=${data.siparis_no}" style="display:inline-block;padding:12px 26px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;border-radius:6px">
-        Siparişimi Takip Et →
-      </a>
-    </div>
-  `)
+    ${ctaButton(`${siteUrl}/siparis-takip?kod=${encodeURIComponent(data.siparis_no)}`, 'Siparişimi Takip Et &rarr;')}
+  `,
+    { preheader: `#${data.siparis_no} için ${data.toplam_tutar.toLocaleString('tr-TR')} ₺ ödemeniz onaylandı.` }
+  )
 }
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ADMİN E-POSTASI — PayTR Ödemesi Alındı
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export function odemeAdminBildirimHTML(data: {
   siparis_no: string
@@ -499,44 +590,35 @@ export function odemeAdminBildirimHTML(data: {
   toplam_tutar: number
   urunler?: Array<{ ad: string; adet: number; fiyat: number }>
 }): string {
-  const siteUrl = getSiteUrl()
-  const urunlerHTML = (data.urunler || []).map(u =>
-    `<tr>
-      <td style="padding:10px 12px;border-bottom:1px solid #262626;color:#ccc;font-size:13px">${u.ad} ×${u.adet}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #262626;color:#fff;font-size:13px;font-weight:700;text-align:right">${(u.fiyat * u.adet).toLocaleString('tr-TR')} ₺</td>
-    </tr>`
-  ).join('')
-
-  return `<!DOCTYPE html>
-<html lang="tr">
-<body style="${BASE_STYLE}">
-<div style="max-width:540px;margin:0 auto;padding:24px 16px">
-  <div style="background-color:#22c55e;padding:18px 24px;border-radius:8px 8px 0 0">
-    <div style="color:#ffffff;font-size:20px;font-weight:900;text-transform:uppercase">💳 PayTR Ödemesi Alındı!</div>
-    <div style="color:rgba(255,255,255,0.95);font-size:13px;margin-top:4px">Sipariş No: <strong>#${data.siparis_no}</strong></div>
-  </div>
-  <div style="background-color:#141414;border:1px solid #262626;padding:20px 24px;margin-bottom:14px">
-    <div style="color:#fff;font-size:16px;font-weight:700">${data.ad_soyad}</div>
-    ${data.email || data.telefon ? `<div style="color:#888;font-size:13px;margin-top:4px">✉️ ${data.email || ''} | 📞 ${data.telefon || ''}</div>` : ''}
-    <div style="color:#22c55e;font-size:13px;font-weight:700;margin-top:6px">✅ PayTR üzerinden kredi kartı tahsilatı başarıyla yapıldı.</div>
-  </div>
-  ${data.urunler && data.urunler.length > 0 ? `
-  <div style="background-color:#141414;border:1px solid #262626;margin-bottom:16px;border-radius:6px;overflow:hidden">
-    <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${urunlerHTML}
-      <tr>
-        <td style="padding:14px 12px;background-color:#1a1a1a;color:#888;font-size:11px;text-transform:uppercase;font-weight:700">Tahsil Edilen Tutar</td>
-        <td style="padding:14px 12px;background-color:#1a1a1a;color:#22c55e;font-size:18px;font-weight:900;text-align:right">${data.toplam_tutar.toLocaleString('tr-TR')} ₺</td>
-      </tr>
-    </table>
-  </div>` : ''}
-  <div style="text-align:center;padding:10px 0">
-    <a href="${siteUrl}/admin" style="display:inline-block;padding:12px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:6px">
-      Siparişi Admin Panelinde İncele →
-    </a>
-  </div>
-</div>
-</body>
-</html>`
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
+  return emailShell(
+    `
+    ${header('PayTR Ödemesi Alındı', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('green', '💳', `PayTR üzerinden ${data.toplam_tutar.toLocaleString('tr-TR')} ₺ tahsilat başarıyla yapıldı.`)}
+    ${infoBox(`
+      ${label('Müşteri Bilgisi')}
+      <div style="color:#0f172a;font-size:15px;font-weight:700;">${esc(data.ad_soyad)}</div>
+      ${
+        data.email || data.telefon
+          ? `<div style="color:#475569;font-size:13px;margin-top:4px;">${esc(data.email || '')}${data.email && data.telefon ? ' &nbsp;|&nbsp; ' : ''}${esc(data.telefon || '')}</div>`
+          : ''
+      }
+    `)}
+    ${
+      data.urunler && data.urunler.length > 0
+        ? urunTablosu(data.urunler, data.toplam_tutar, 'Tahsil Edilen Tutar')
+        : infoBox(`
+            ${label('Tahsil Edilen Tutar')}
+            <div style="color:#059669;font-size:20px;font-weight:900;">${data.toplam_tutar.toLocaleString('tr-TR')} ₺</div>
+          `)
+    }
+    ${ctaButton(`${siteUrl}/admin`, 'Siparişi Admin Panelinde İncele &rarr;')}
+  `,
+    {
+      variant: 'admin',
+      preheader: `PayTR tahsilatı: #${data.siparis_no} — ${data.toplam_tutar.toLocaleString('tr-TR')} ₺`,
+    }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -544,17 +626,18 @@ export function odemeAdminBildirimHTML(data: {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function dekontAlindiHTML(data: { siparis_no: string; ad_soyad: string }): string {
-  return emailShell(`
-    ${header('Dekontunuz Alındı 📄', `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#f59e0b', '📄', 'Ödeme dekontunuz finans departmanımıza ulaştı.')}
+  return emailShell(
+    `
+    ${header('Dekontunuz Alındı', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('amber', '📄', 'Ödeme dekontunuz finans departmanımıza ulaştı.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişinize ait yüklediğiniz ödeme dekontu sistemimize ulaşmıştır.<br><br>
-        Finans yetkilimiz havale/EFT mutabakatını yaptıktan hemen sonra siparişiniz onaylanacak ve hazırlık süreci başlayacaktır.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişinize ait yüklediğiniz ödeme dekontu sistemimize ulaşmıştır.<br><br>
+      Finans yetkilimiz havale/EFT mutabakatını yaptıktan hemen sonra siparişiniz onaylanacak ve hazırlık süreci başlayacaktır.
     `)}
-  `)
+  `,
+    { preheader: `#${data.siparis_no} siparişinize ait dekontunuz alındı.` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -573,45 +656,52 @@ export function iadeTalebiAlindiHTML(data: {
   const hasShippingCode = Boolean(data.kargo_kodu && data.kargo_kodu.trim())
   const carrierLabel = data.kargo_firmasi || 'Anlaşmalı Kargo (Basit Kargo)'
 
-  return emailShell(`
-    ${header(`${tip} Talebiniz Alındı 🔄`, `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong>`)}
-    ${statusBadge('#3b82f6', '📦', `${tip} talebiniz kayıt altına alınmış ve inceleme sürecine alınmıştır.`)}
+  return emailShell(
+    `
+    ${header(`${tip} Talebiniz Alındı`, `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('blue', '📦', `${tip} talebiniz kayıt altına alınmış ve inceleme sürecine alınmıştır.`)}
 
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişiniz için oluşturduğunuz ${tip.toLowerCase()} talebi ekibimize iletilmiştir.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişiniz için oluşturduğunuz ${tip.toLowerCase()} talebi ekibimize iletilmiştir.
     `)}
 
-    <div style="background-color:rgba(218,41,28,0.08);border:1px dashed #DA291C;border-radius:8px;padding:20px;margin-bottom:20px;text-align:center">
-      <div style="color:#a3a3a3;font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:0.1em;margin-bottom:6px">
-        ${hasShippingCode ? `${carrierLabel} İade Gönderim Kodunuz` : 'Sescim İade / Değişim Takip Kodunuz'}
-      </div>
-      <div style="color:#ffffff;font-size:24px;font-weight:900;letter-spacing:2px;font-family:monospace;margin:6px 0">
-        ${hasShippingCode ? data.kargo_kodu : data.iade_kodu}
-      </div>
-      <div style="color:#888;font-size:12px">
-        ${hasShippingCode
-          ? `Talep Takip No: <strong style="color:#DA291C">${data.iade_kodu}</strong>`
-          : `Durum: <strong style="color:#f59e0b">İnceleniyor</strong> — Onay sonrası anlaşmalı kargo gönderim kodunuz Hesabım sayfanızda paylaşılacaktır.`}
-      </div>
-    </div>
+    <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background-color:#fef2f2;border:2px dashed #DA291C;border-radius:10px;border-collapse:separate;">
+      <tr>
+        <td align="center" style="padding:20px;">
+          <div style="font-family:${FONT_STACK};color:#991b1b;font-size:10px;text-transform:uppercase;font-weight:800;letter-spacing:0.12em;margin-bottom:6px;">
+            ${hasShippingCode ? `${esc(carrierLabel)} İade Gönderim Kodunuz` : 'Sescim İade / Değişim Takip Kodunuz'}
+          </div>
+          <div style="font-family:'Courier New',Courier,monospace;color:#0f172a;font-size:24px;font-weight:900;letter-spacing:2px;margin:6px 0;">
+            ${esc(hasShippingCode ? data.kargo_kodu : data.iade_kodu)}
+          </div>
+          <div style="font-family:${FONT_STACK};color:#64748b;font-size:12px;">
+            ${
+              hasShippingCode
+                ? `Talep Takip No: <strong style="color:#DA291C;">${esc(data.iade_kodu)}</strong>`
+                : `Durum: <strong style="color:#b45309;">İnceleniyor</strong> — Onay sonrası anlaşmalı kargo gönderim kodunuz Hesabım sayfanızda paylaşılacaktır.`
+            }
+          </div>
+        </td>
+      </tr>
+    </table>
 
     ${infoBox(`
       ${label('Süreç Nasıl İşler?')}
-      <ol style="margin:0;padding-left:20px;color:#ccc;font-size:13px;line-height:1.8">
+      <ol style="margin:0;padding-left:18px;color:#334155;font-size:13px;line-height:22px;">
         <li>Talebiniz destek ekibimiz tarafından en kısa sürede incelenerek onaylanır.</li>
-        <li>Onay sonrası anlaşmalı kargo gönderim kodunuz <strong style="color:#fff">Hesabım &rarr; Siparişlerim</strong> ekranında ve e-posta/WhatsApp üzerinden paylaşılır.</li>
+        <li>Onay sonrası anlaşmalı kargo gönderim kodunuz <strong style="color:#0f172a;">Hesabım &rarr; Siparişlerim</strong> ekranında ve e-posta/WhatsApp üzerinden paylaşılır.</li>
         <li>Ürünü orijinal ambalajı, kutusu, aksesuarları ve faturasıyla birlikte güvenli şekilde paketleyip kodla birlikte teslim edebilirsiniz.</li>
         <li>Ürün depomuza ulaştığında kontrolü tamamlanır ve ücret iadesi / ürün değişimi gerçekleştirilir.</li>
       </ol>
     `)}
 
-    <div style="color:#737373;font-size:11px;line-height:1.6;text-align:center">
-      Hızlı destek için <strong style="color:#ccc">0850 305 38 70</strong> numaralı WhatsApp hattımızdan bize ulaşabilirsiniz.
+    <div style="color:#64748b;font-size:12px;line-height:18px;text-align:center;">
+      Hızlı destek için <strong style="color:#0f172a;">0850 305 38 70</strong> numaralı destek hattımızdan bize ulaşabilirsiniz.
     </div>
-  `)
+  `,
+    { preheader: `${tip} talebiniz alındı. Takip kodu: ${data.iade_kodu}` }
+  )
 }
 
 export function iadeDurumGuncellendiHTML(data: {
@@ -625,28 +715,28 @@ export function iadeDurumGuncellendiHTML(data: {
   admin_notu?: string | null
 }): string {
   const tip = data.talep_tipi === 'degisim' ? 'Değişim' : 'İade'
-  const statusMap: Record<string, { title: string; color: string; icon: string; desc: string }> = {
+  const statusMap: Record<string, { title: string; tone: StatusTone; icon: string; desc: string }> = {
     onaylandi: {
       title: `${tip} Talebiniz Onaylandı`,
-      color: '#2563eb',
+      tone: 'blue',
       icon: '✅',
       desc: `${tip} talebiniz onaylanmıştır. Aşağıdaki bilgiler doğrultusunda gönderinizi gerçekleştirebilirsiniz.`,
     },
     tamamlandi: {
       title: `${tip} Süreciniz Tamamlandı`,
-      color: '#10b981',
+      tone: 'green',
       icon: '🎉',
       desc: `${tip} işleminiz başarıyla tamamlanmıştır.`,
     },
     reddedildi: {
       title: `${tip} Talebiniz Hakkında Bilgilendirme`,
-      color: '#ef4444',
+      tone: 'red',
       icon: 'ℹ️',
       desc: `${tip} talebiniz incelenmiş olup aşağıdaki gerekçe ile onaylanamamıştır.`,
     },
     inceleniyor: {
       title: `${tip} Talebiniz İnceleniyor`,
-      color: '#f59e0b',
+      tone: 'amber',
       icon: '⏳',
       desc: `${tip} talebiniz inceleme aşamasındadır.`,
     },
@@ -654,40 +744,52 @@ export function iadeDurumGuncellendiHTML(data: {
   const st = statusMap[data.durum] || statusMap.inceleniyor
   const hasCode = Boolean(data.kargo_kodu && data.kargo_kodu.trim())
 
-  return emailShell(`
-    ${header(st.title, `Sipariş No: <strong style="color:#DA291C">#${data.siparis_no}</strong> | Talep: ${data.iade_kodu}`)}
-    ${statusBadge(st.color, st.icon, st.desc)}
+  return emailShell(
+    `
+    ${header(st.title, `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong> &nbsp;|&nbsp; Talep: ${esc(data.iade_kodu)}`)}
+    ${statusBadge(st.tone, st.icon, st.desc)}
 
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.ad_soyad}</strong>,<br><br>
-        <strong>#${data.siparis_no}</strong> numaralı siparişinize ait <strong>${data.iade_kodu}</strong> kodlu ${tip.toLowerCase()} talebinizin durumu güncellenmiştir.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br><br>
+      <strong>#${esc(data.siparis_no)}</strong> numaralı siparişinize ait <strong>${esc(data.iade_kodu)}</strong> kodlu ${tip.toLowerCase()} talebinizin durumu güncellenmiştir.
     `)}
 
-    ${hasCode && data.durum === 'onaylandi' ? `
-      <div style="background-color:rgba(37,99,235,0.1);border:1px dashed #3b82f6;border-radius:8px;padding:20px;margin-bottom:20px;text-align:center">
-        <div style="color:#93c5fd;font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:0.1em;margin-bottom:6px">
-          ${data.kargo_firmasi || 'Anlaşmalı Kargo'} Gönderim Kodunuz
-        </div>
-        <div style="color:#ffffff;font-size:26px;font-weight:900;letter-spacing:2px;font-family:monospace;margin:6px 0">
-          ${data.kargo_kodu}
-        </div>
-        <div style="color:#cbd5e1;font-size:12px">
-          Paketinizi bu gönderim koduyla anlaşmalı kargo şubesine ücretsiz teslim edebilirsiniz.
-        </div>
-      </div>
-    ` : ''}
+    ${
+      hasCode && data.durum === 'onaylandi'
+        ? `
+      <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background-color:#eff6ff;border:2px dashed #2563eb;border-radius:10px;border-collapse:separate;">
+        <tr>
+          <td align="center" style="padding:20px;">
+            <div style="font-family:${FONT_STACK};color:#1e40af;font-size:10px;text-transform:uppercase;font-weight:800;letter-spacing:0.12em;margin-bottom:6px;">
+              ${esc(data.kargo_firmasi || 'Anlaşmalı Kargo')} Gönderim Kodunuz
+            </div>
+            <div style="font-family:'Courier New',Courier,monospace;color:#0f172a;font-size:26px;font-weight:900;letter-spacing:2px;margin:6px 0;">
+              ${esc(data.kargo_kodu)}
+            </div>
+            <div style="font-family:${FONT_STACK};color:#475569;font-size:12px;">
+              Paketinizi bu gönderim koduyla anlaşmalı kargo şubesine ücretsiz teslim edebilirsiniz.
+            </div>
+          </td>
+        </tr>
+      </table>`
+        : ''
+    }
 
-    ${data.admin_notu ? infoBox(`
+    ${
+      data.admin_notu
+        ? infoBox(`
       ${label('Ekibimizin Notu')}
-      <div style="color:#e5e5e5;font-size:13px;line-height:1.7">${data.admin_notu}</div>
-    `) : ''}
+      <div style="color:#0f172a;font-size:13px;line-height:21px;">${esc(data.admin_notu)}</div>
+    `)
+        : ''
+    }
 
-    <div style="color:#737373;font-size:11px;line-height:1.6;text-align:center">
-      Güncel durumunuzu dilediğiniz zaman <strong style="color:#fff">sescim.com/hesabim</strong> sayfasından takip edebilirsiniz.
+    <div style="color:#64748b;font-size:12px;line-height:18px;text-align:center;">
+      Güncel durumunuzu dilediğiniz zaman <strong style="color:#0f172a;">sescim.com/hesabim</strong> sayfasından takip edebilirsiniz.
     </div>
-  `)
+  `,
+    { preheader: `${st.title} — Talep Kodu: ${data.iade_kodu}` }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -695,44 +797,35 @@ export function iadeDurumGuncellendiHTML(data: {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function adminBildirimHTML(data: SiparisEmailData): string {
-  const siteUrl = getSiteUrl()
-  const urunlerHTML = data.urunler.map(u =>
-    `<tr>
-      <td style="padding:10px 12px;border-bottom:1px solid #262626;color:#ccc;font-size:13px">${u.ad} ×${u.adet}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #262626;color:#fff;font-size:13px;font-weight:700;text-align:right">${(u.fiyat * u.adet).toLocaleString('tr-TR')} ₺</td>
-    </tr>`
-  ).join('')
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
 
-  return `<!DOCTYPE html>
-<html lang="tr">
-<body style="${BASE_STYLE}">
-<div style="max-width:540px;margin:0 auto;padding:24px 16px">
-  <div style="background-color:#DA291C;padding:18px 24px;border-radius:8px 8px 0 0">
-    <div style="color:#ffffff;font-size:20px;font-weight:900;text-transform:uppercase">🔔 Yeni Sescim Siparişi!</div>
-    <div style="color:rgba(255,255,255,0.9);font-size:13px;margin-top:4px">Sipariş No: <strong>#${data.siparis_no}</strong></div>
-  </div>
-  <div style="background-color:#141414;border:1px solid #262626;padding:20px 24px;margin-bottom:14px">
-    <div style="color:#fff;font-size:16px;font-weight:700">${data.ad_soyad}</div>
-    <div style="color:#888;font-size:13px;margin-top:4px">✉️ ${data.email} | 📞 ${data.telefon}</div>
-    <div style="color:#aaa;font-size:12px;margin-top:6px">Ödeme: <strong style="color:#DA291C">${data.odeme_tipi}</strong></div>
-    ${data.is_bayi ? `<div style="color:#DA291C;font-size:12px;margin-top:4px">🏢 Bayi: ${data.bayi_adi}</div>` : ''}
-  </div>
-  <div style="background-color:#141414;border:1px solid #262626;margin-bottom:16px;border-radius:6px;overflow:hidden">
-    <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${urunlerHTML}
-      <tr>
-        <td style="padding:14px 12px;background-color:#1a1a1a;color:#888;font-size:11px;text-transform:uppercase;font-weight:700">Toplam Tutar</td>
-        <td style="padding:14px 12px;background-color:#1a1a1a;color:#DA291C;font-size:18px;font-weight:900;text-align:right">${data.toplam_tutar.toLocaleString('tr-TR')} ₺</td>
-      </tr>
-    </table>
-  </div>
-  <div style="text-align:center;padding:10px 0">
-    <a href="${siteUrl}/admin" style="display:inline-block;padding:12px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:6px">
-      Siparişi Admin Panelinde İncele →
-    </a>
-  </div>
-</div>
-</body>
-</html>`
+  return emailShell(
+    `
+    ${header('Yeni Sescim Siparişi!', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('red', '🔔', `${data.toplam_tutar.toLocaleString('tr-TR')} ₺ tutarında yeni bir sipariş oluşturuldu.`)}
+    ${infoBox(`
+      ${label('Müşteri Bilgisi')}
+      <div style="color:#0f172a;font-size:15px;font-weight:700;">${esc(data.ad_soyad)}</div>
+      <div style="color:#475569;font-size:13px;margin-top:4px;">${esc(data.email)} &nbsp;|&nbsp; ${esc(data.telefon)}</div>
+      <div style="color:#334155;font-size:13px;margin-top:6px;">Ödeme Yöntemi: <strong style="color:#DA291C;">${esc(data.odeme_tipi)}</strong></div>
+      ${data.is_bayi && data.bayi_adi ? `<div style="color:#DA291C;font-size:12px;font-weight:700;margin-top:4px;">Bayi: ${esc(data.bayi_adi)}</div>` : ''}
+    `)}
+    ${urunTablosu(data.urunler, data.toplam_tutar)}
+    ${
+      data.notlar
+        ? infoBox(`
+      ${label('Müşteri Notu')}
+      <div style="color:#334155;font-size:13px;font-style:italic;">&ldquo;${esc(data.notlar)}&rdquo;</div>
+    `)
+        : ''
+    }
+    ${ctaButton(`${siteUrl}/admin`, 'Siparişi Admin Panelinde İncele &rarr;')}
+  `,
+    {
+      variant: 'admin',
+      preheader: `Yeni sipariş: #${data.siparis_no} — ${data.ad_soyad} (${data.toplam_tutar.toLocaleString('tr-TR')} ₺)`,
+    }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -744,31 +837,34 @@ export function dekontAdminHTML(data: {
   ad_soyad: string
   dekont_url: string
 }): string {
-  const siteUrl = getSiteUrl()
+  const siteUrl = getSiteUrl().replace(/\/+$/, '')
 
-  return `<!DOCTYPE html>
-<html lang="tr">
-<body style="${BASE_STYLE}">
-<div style="max-width:540px;margin:0 auto;padding:24px 16px">
-  <div style="background-color:#DA291C;padding:18px 24px;border-radius:8px 8px 0 0">
-    <div style="color:#ffffff;font-size:18px;font-weight:900;text-transform:uppercase">📄 Havale Dekontu Yüklendi</div>
-    <div style="color:rgba(255,255,255,0.9);font-size:13px;margin-top:4px">Sipariş No: <strong>#${data.siparis_no}</strong></div>
-  </div>
-  <div style="background-color:#141414;border:1px solid #262626;padding:20px 24px;margin-bottom:14px">
-    <div style="color:#888;font-size:11px;text-transform:uppercase;margin-bottom:6px">Müşteri</div>
-    <div style="color:#fff;font-size:16px;font-weight:700">${data.ad_soyad}</div>
-  </div>
-  <div style="background-color:#141414;border:1px solid #262626;padding:20px 24px;margin-bottom:14px;text-align:center">
-    <a href="${data.dekont_url}" target="_blank" style="display:inline-block;padding:12px 24px;background-color:#1a1a1a;border:1px solid #DA291C;color:#DA291C;text-decoration:none;font-weight:700;font-size:13px;border-radius:6px;margin-right:8px">
-      📥 Dekont Belgesini Aç
-    </a>
-    <a href="${siteUrl}/admin" style="display:inline-block;padding:12px 24px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;border-radius:6px">
-      Admin Paneli
-    </a>
-  </div>
-</div>
-</body>
-</html>`
+  return emailShell(
+    `
+    ${header('Havale Dekontu Yüklendi', `Sipariş No: <strong style="color:#DA291C">#${esc(data.siparis_no)}</strong>`)}
+    ${statusBadge('amber', '📄', 'Bir müşteri siparişine havale/EFT dekontu yükledi.')}
+    ${infoBox(`
+      ${label('Müşteri')}
+      <div style="color:#0f172a;font-size:15px;font-weight:700;">${esc(data.ad_soyad)}</div>
+    `)}
+    <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-top:16px;">
+      <tr>
+        <td align="center">
+          <a href="${esc(data.dekont_url)}" target="_blank" style="display:inline-block;padding:12px 22px;background-color:#ffffff;border:1px solid #DA291C;color:#DA291C;text-decoration:none;font-family:${FONT_STACK};font-weight:700;font-size:13px;border-radius:8px;margin:4px 6px;">
+            Dekont Belgesini Aç
+          </a>
+          <a href="${siteUrl}/admin" target="_blank" style="display:inline-block;padding:12px 22px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-family:${FONT_STACK};font-weight:700;font-size:13px;border-radius:8px;margin:4px 6px;">
+            Admin Paneli &rarr;
+          </a>
+        </td>
+      </tr>
+    </table>
+  `,
+    {
+      variant: 'admin',
+      preheader: `Dekont yüklendi: #${data.siparis_no} (${data.ad_soyad})`,
+    }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -784,23 +880,28 @@ export function iletisimAdminHTML(data: {
   mesaj: string
 }): string {
   const adSoyad = [data.ad, data.soyad].filter(Boolean).join(' ')
-  return `<!DOCTYPE html>
-<html lang="tr">
-<body style="${BASE_STYLE}">
-<div style="max-width:560px;margin:0 auto;padding:24px 16px">
-  <div style="background-color:#DA291C;padding:16px 22px;border-radius:8px 8px 0 0">
-    <div style="color:#ffffff;font-size:17px;font-weight:900;text-transform:uppercase">📩 Sescim İletişim Mesajı</div>
-  </div>
-  <div style="background-color:#141414;border:1px solid #262626;padding:20px;color:#ccc;font-size:14px;line-height:1.6">
-    <p style="margin:0 0 8px"><strong style="color:#fff">Gönderen:</strong> ${adSoyad}</p>
-    <p style="margin:0 0 8px"><strong style="color:#fff">E-posta:</strong> <a href="mailto:${data.email}" style="color:#DA291C">${data.email}</a></p>
-    ${data.telefon ? `<p style="margin:0 0 8px"><strong style="color:#fff">Telefon:</strong> ${data.telefon}</p>` : ''}
-    ${data.konu ? `<p style="margin:0 0 8px"><strong style="color:#fff">Konu:</strong> ${data.konu}</p>` : ''}
-    <div style="margin-top:16px;padding-top:16px;border-top:1px solid #2a2a2a;white-space:pre-wrap;color:#e5e5e5;background-color:#0d0d0d;padding:16px;border-radius:6px">${data.mesaj}</div>
-  </div>
-</div>
-</body>
-</html>`
+  return emailShell(
+    `
+    ${header('Yeni İletişim Formu Mesajı', data.konu ? `Konu: <strong style="color:#0f172a;">${esc(data.konu)}</strong>` : 'Sescim.com İletişim Formu')}
+    ${infoBox(`
+      ${label('Gönderen Bilgileri')}
+      <div style="color:#334155;font-size:14px;line-height:23px;">
+        <strong style="color:#0f172a;">Ad Soyad:</strong> ${esc(adSoyad)}<br>
+        <strong style="color:#0f172a;">E-posta:</strong> <a href="mailto:${esc(data.email)}" style="color:#DA291C;text-decoration:none;font-weight:600;">${esc(data.email)}</a>
+        ${data.telefon ? `<br><strong style="color:#0f172a;">Telefon:</strong> ${esc(data.telefon)}` : ''}
+      </div>
+    `)}
+    ${infoBox(`
+      ${label('Mesaj İçeriği')}
+      <div style="color:#0f172a;font-size:14px;line-height:22px;white-space:pre-wrap;">${esc(data.mesaj)}</div>
+    `)}
+    ${ctaButton(`mailto:${data.email}`, 'E-posta ile Yanıtla &rarr;', 'secondary')}
+  `,
+    {
+      variant: 'admin',
+      preheader: `İletişim mesajı: ${adSoyad}${data.konu ? ` — ${data.konu}` : ''}`,
+    }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -814,71 +915,68 @@ export function bayiOnaylandiHTML(data: {
   otp_url?: string
   is_yeni_kullanici?: boolean
 }): string {
-  const sifreSection = data.is_yeni_kullanici && data.otp_url ? `
+  const sifreSection =
+    data.is_yeni_kullanici && data.otp_url
+      ? `
     ${infoBox(`
       ${label('Şifrenizi Belirleyin')}
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Bayi panelinize erişim için <strong style="color:#fff">şifrenizi belirlemeniz</strong> gerekmektedir.<br><br>
-        Aşağıdaki butona tıklayarak tek kullanımlık doğrulama bağlantısı ile şifrenizi tanımlayabilirsiniz.
-      </div>
+      Bayi panelinize erişim için <strong style="color:#0f172a;">şifrenizi belirlemeniz</strong> gerekmektedir.<br><br>
+      Aşağıdaki butona tıklayarak tek kullanımlık doğrulama bağlantısı ile şifrenizi tanımlayabilirsiniz.
     `)}
-    <div style="text-align:center;padding:14px 0">
-      <a href="${data.otp_url}" style="display:inline-block;padding:14px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:6px">
-        Şifremi Belirle →
-      </a>
-    </div>
-  ` : `
-    <div style="text-align:center;padding:14px 0">
-      <a href="${data.panel_url}" style="display:inline-block;padding:14px 28px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border-radius:6px">
-        Bayi Paneline Giriş Yap →
-      </a>
-    </div>
+    ${ctaButton(data.otp_url, 'Şifremi Belirle &rarr;')}
   `
+      : ctaButton(data.panel_url, 'Bayi Paneline Giriş Yap &rarr;')
 
-  return emailShell(`
-    ${header('Bayi Hesabınız Onaylandı 🎉', 'sescim.com B2B Bayi Ağı')}
-    ${statusBadge('#22c55e', '✅', 'Bayi başvurunuz onaylandı. Sescim B2B ağına hoş geldiniz!')}
+  return emailShell(
+    `
+    ${header('Bayi Hesabınız Onaylandı', 'sescim.com B2B Bayi Ağı')}
+    ${statusBadge('green', '✅', 'Bayi başvurunuz onaylandı. Sescim B2B ağına hoş geldiniz!')}
     ${infoBox(`
       ${label('Bayi Yetkili Bilgileri')}
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Firma: <strong style="color:#fff">${data.firma_adi}</strong><br>
-        Yetkili: <strong style="color:#fff">${data.yetkili_adi}</strong>
+      <div style="color:#334155;font-size:14px;line-height:23px;">
+        Firma: <strong style="color:#0f172a;">${esc(data.firma_adi)}</strong><br>
+        Yetkili: <strong style="color:#0f172a;">${esc(data.yetkili_adi)}</strong>
       </div>
     `)}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.yetkili_adi}</strong>,<br><br>
-        <strong>${data.firma_adi}</strong> adına oluşturduğunuz bayi kaydı onaylanmıştır.
-        Artık toptan ve bayi fiyatlarımıza erişebilir, özel sipariş listesi oluşturabilir ve anlık stok durumlarını görebilirsiniz.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.yetkili_adi)}</strong>,<br><br>
+      <strong>${esc(data.firma_adi)}</strong> adına oluşturduğunuz bayi kaydı onaylanmıştır.
+      Artık toptan ve bayi fiyatlarımıza erişebilir, özel sipariş listesi oluşturabilir ve anlık stok durumlarını görebilirsiniz.
     `)}
     ${sifreSection}
-  `)
+  `,
+    { preheader: `${data.firma_adi} bayi başvurunuz onaylandı!` }
+  )
 }
 
 export function bayiAskiyaAlindiHTML(data: {
   firma_adi: string
   yetkili_adi: string
 }): string {
-  return emailShell(`
+  return emailShell(
+    `
     ${header('Bayi Hesabınız Askıya Alındı', 'sescim.com B2B Bayi Ağı')}
-    ${statusBadge('#f59e0b', '⚠️', 'Bayi hesabınız inceleme amacıyla geçici olarak askıya alınmıştır.')}
+    ${statusBadge('amber', '⚠️', 'Bayi hesabınız inceleme amacıyla geçici olarak askıya alınmıştır.')}
     ${infoBox(`
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        Sayın <strong style="color:#fff">${data.yetkili_adi}</strong>,<br><br>
-        <strong>${data.firma_adi}</strong> firmasına ait bayi hesabınız askıya alınmıştır.<br><br>
-        Ayrıntılı bilgi almak veya hesabınızı yeniden aktif etmek için müşteri temsilcimizle iletişime geçebilirsiniz.
-      </div>
+      Sayın <strong style="color:#0f172a;">${esc(data.yetkili_adi)}</strong>,<br><br>
+      <strong>${esc(data.firma_adi)}</strong> firmasına ait bayi hesabınız askıya alınmıştır.<br><br>
+      Ayrıntılı bilgi almak veya hesabınızı yeniden aktif etmek için müşteri temsilcimizle iletişime geçebilirsiniz.
     `)}
     ${infoBox(`
       ${label('İletişim')}
-      <div style="color:#ddd;font-size:14px;line-height:1.8">
-        📞 <a href="tel:+908503053870" style="color:#DA291C;text-decoration:none">0850 305 38 70</a><br>
-        ✉️ <a href="mailto:info@sescim.com" style="color:#DA291C;text-decoration:none">info@sescim.com</a>
+      <div style="color:#334155;font-size:13px;line-height:22px;">
+        <a href="tel:+908503053870" style="color:#DA291C;text-decoration:none;font-weight:700;">0850 305 38 70</a> &nbsp;|&nbsp;
+        <a href="mailto:info@sescim.com" style="color:#DA291C;text-decoration:none;font-weight:700;">info@sescim.com</a>
       </div>
     `)}
-  `)
+  `,
+    { preheader: `${data.firma_adi} bayi hesabınız geçici olarak askıya alındı.` }
+  )
 }
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// KAMPANYA & DUYURU E-POSTASI
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export function kampanyaHTML(data: {
   baslik: string
@@ -886,31 +984,25 @@ export function kampanyaHTML(data: {
   resim_url?: string
   link_url?: string
 }): string {
-  const resimSection = data.resim_url ? `
-    <div style="margin-bottom:20px;text-align:center">
-      <img src="${data.resim_url}" alt="${data.baslik}" style="max-width:100%;height:auto;border-radius:6px;border:1px solid #262626" />
-    </div>
-  ` : ''
+  const resimSection = data.resim_url
+    ? `<div style="margin-bottom:18px;text-align:center;">
+         <img src="${esc(data.resim_url)}" alt="${esc(data.baslik)}" width="544" style="display:block;width:100%;max-width:544px;height:auto;border-radius:10px;border:1px solid #e2e8f0;" />
+       </div>`
+    : ''
 
-  const linkSection = data.link_url ? `
-    <div style="margin-top:24px;text-align:center">
-      <a href="${data.link_url}" style="display:inline-block;padding:14px 32px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:900;font-size:14px;border-radius:6px;text-transform:uppercase;letter-spacing:0.05em">
-        Fırsatları İncele →
-      </a>
-    </div>
-  ` : ''
+  const formatliIcerik = esc(data.icerik).replace(/\\n|\n/g, '<br>')
 
-  const formatliIcerik = data.icerik.replace(/\\n/g, '<br>')
-
-  return emailShell(`
-    ${header(data.baslik, 'Özel Kampanya ve Duyuru')}
-    
-    <div style="background-color:#181818;border:1px solid #262626;border-radius:8px;padding:24px;margin-bottom:18px">
-      ${resimSection}
-      <div style="color:#ddd;font-size:15px;line-height:1.8;white-space:pre-wrap">${formatliIcerik}</div>
-      ${linkSection}
-    </div>
-  `)
+  return emailShell(
+    `
+    ${header(esc(data.baslik), 'Özel Kampanya ve Duyuru')}
+    ${resimSection}
+    ${infoBox(`
+      <div style="color:#334155;font-size:15px;line-height:24px;">${formatliIcerik}</div>
+    `)}
+    ${data.link_url ? ctaButton(data.link_url, 'Fırsatları İncele &rarr;') : ''}
+  `,
+    { preheader: data.baslik }
+  )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -924,57 +1016,85 @@ export function terkedilmisSepetHTML(data: {
   sepet_url: string
   kupon_kodu?: string
 }): string {
-  const urunListesiHtml = data.urunler.map(u => `
-    <div style="display:flex;align-items:center;padding:12px;background-color:#1a1a1a;border:1px solid #2a2a2a;margin-bottom:10px;border-radius:6px">
-      ${u.fotograf ? `<img src="${u.fotograf}" alt="${u.ad}" style="width:52px;height:52px;object-fit:cover;border-radius:4px;margin-right:12px;background:#fff;border:1px solid #333" />` : ''}
-      <div style="flex:1">
-        <div style="color:#ffffff;font-size:14px;font-weight:600">${u.ad}</div>
-        <div style="color:#888;font-size:12px;margin-top:2px">Adet: ${u.adet} × ${(u.fiyat).toLocaleString('tr-TR')} ₺</div>
-      </div>
-      <div style="color:#DA291C;font-weight:700;font-size:14px">${(u.fiyat * u.adet).toLocaleString('tr-TR')} ₺</div>
+  const urunListesiHtml = data.urunler
+    .map(
+      (u) => `
+    <tr>
+      <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;">
+        <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+          <tr>
+            ${
+              u.fotograf
+                ? `<td width="62" valign="middle" style="padding-right:12px;">
+                    <img src="${esc(u.fotograf)}" alt="${esc(u.ad)}" width="52" height="52" style="display:block;width:52px;height:52px;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0;background-color:#ffffff;" />
+                   </td>`
+                : ''
+            }
+            <td valign="middle" style="font-family:${FONT_STACK};">
+              <div style="color:#0f172a;font-size:14px;font-weight:700;line-height:19px;">${esc(u.ad)}</div>
+              <div style="color:#64748b;font-size:12px;margin-top:3px;">Adet: ${u.adet} × ${u.fiyat.toLocaleString('tr-TR')} ₺</div>
+            </td>
+            <td align="right" valign="middle" style="font-family:${FONT_STACK};color:#DA291C;font-weight:800;font-size:14px;white-space:nowrap;padding-left:10px;">
+              ${(u.fiyat * u.adet).toLocaleString('tr-TR')} ₺
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>`
+    )
+    .join('')
+
+  return emailShell(
+    `
+    ${header('Sepetinizde Ürünler Sizi Bekliyor', 'Sizin için seçtiğiniz ekipmanları ayırdık')}
+
+    <div style="font-family:${FONT_STACK};color:#334155;font-size:14px;line-height:22px;margin-bottom:18px;">
+      Merhaba <strong style="color:#0f172a;">${esc(data.ad_soyad || 'Değerli Müziksever')}</strong>,<br>
+      Sescim&rsquo;de sepetinize eklediğiniz profesyonel ses ve müzik ekipmanlarını tamamlamadığınızı fark ettik. Stoklarımız sınırlı olduğundan ürünlerinizi kaçırmamanız için hatırlatmak istedik.
     </div>
-  `).join('')
 
-  return emailShell(`
-    ${header('Sepetinizde Ürünler Sizi Bekliyor! 🎸', 'Sizin için ürünleri ayırdık')}
+    <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;border-collapse:separate;">
+      ${urunListesiHtml}
+      <tr style="background-color:#f8fafc;">
+        <td style="padding:14px;">
+          <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+            <tr>
+              <td align="left" style="font-family:${FONT_STACK};color:#334155;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;">Sepet Toplamı</td>
+              <td align="right" style="font-family:${FONT_STACK};color:#0f172a;font-size:18px;font-weight:900;">${data.toplam_tutar.toLocaleString('tr-TR')} ₺</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
 
-    <div style="background-color:#181818;border:1px solid #262626;border-radius:8px;padding:24px;margin-bottom:18px">
-      <div style="color:#fff;font-size:16px;font-weight:700;margin-bottom:8px">
-        Merhaba ${data.ad_soyad || 'Değerli Müziksever'},
-      </div>
-      <div style="color:#a3a3a3;font-size:14px;line-height:1.6;margin-bottom:20px">
-        Sescim'de sepetinize eklediğiniz profesyonel ses ve müzik ekipmanlarını tamamlamadığınızı fark ettik. Stoklarımız sınırlı olduğundan ürünlerinizi kaçırmamanız için hatırlatmak istedik.
-      </div>
+    ${
+      data.kupon_kodu
+        ? `
+      <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background-color:#fef2f2;border:2px dashed #DA291C;border-radius:10px;border-collapse:separate;">
+        <tr>
+          <td align="center" style="padding:16px;">
+            <div style="font-family:${FONT_STACK};color:#991b1b;font-size:11px;font-weight:700;margin-bottom:4px;">Alışverişinizi Tamamlamanız İçin Özel İndirim Kodunuz:</div>
+            <div style="font-family:'Courier New',Courier,monospace;color:#0f172a;font-size:24px;font-weight:900;letter-spacing:0.12em;">${esc(data.kupon_kodu)}</div>
+            <div style="font-family:${FONT_STACK};color:#64748b;font-size:11px;margin-top:4px;">Ödeme adımında kupon kodunuzu girerek ekstra indirimden faydalanabilirsiniz.</div>
+          </td>
+        </tr>
+      </table>`
+        : ''
+    }
 
-      <div style="margin-bottom:18px">
-        ${urunListesiHtml}
-      </div>
+    ${ctaButton(data.sepet_url, 'Sepetime Dön ve Siparişi Tamamla &rarr;')}
 
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background-color:#1f1f1f;border:1px solid #333;border-radius:6px;margin-bottom:20px">
-        <span style="color:#888;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700">Sepet Toplamı:</span>
-        <span style="color:#ffffff;font-size:18px;font-weight:900">${data.toplam_tutar.toLocaleString('tr-TR')} ₺</span>
-      </div>
-
-      ${data.kupon_kodu ? `
-        <div style="background-color:rgba(218,41,28,0.08);border:1px dashed #DA291C;padding:16px;text-align:center;border-radius:6px;margin-bottom:24px">
-          <div style="color:#ccc;font-size:12px;margin-bottom:4px">Alışverişinizi Tamamlamanız İçin Özel İndirim Kodunuz:</div>
-          <div style="color:#DA291C;font-size:22px;font-weight:900;letter-spacing:0.12em;font-family:monospace">${data.kupon_kodu}</div>
-          <div style="color:#888;font-size:11px;margin-top:4px">Ödeme adımında kupon kodunuzu girerek ekstra indirimden faydalanabilirsiniz.</div>
-        </div>
-      ` : ''}
-
-      <div style="text-align:center;margin-top:20px">
-        <a href="${data.sepet_url}" style="display:inline-block;padding:16px 36px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:800;font-size:15px;border-radius:6px;text-transform:uppercase;letter-spacing:0.05em;box-shadow:0 4px 16px rgba(218,41,28,0.4)">
-          Sepetime Dön ve Siparişi Tamamla →
-        </a>
-      </div>
-
-      <div style="text-align:center;margin-top:18px;color:#666;font-size:11px">
-        🚚 ₺1.999 Üzeri Ücretsiz Kargo • 🛡️ Akdağ Elektronik Güvencesi • ⚡ Hızlı Sevkiyat
-      </div>
+    <div style="text-align:center;margin-top:16px;color:#64748b;font-size:11px;">
+      1.999 ₺ Üzeri Ücretsiz Kargo &nbsp;•&nbsp; 2 Yıl Distribütör Garantisi &nbsp;•&nbsp; Hızlı Sevkiyat
     </div>
-  `)
+  `,
+    { preheader: `Sepetinizdeki ürünler sizi bekliyor (${data.toplam_tutar.toLocaleString('tr-TR')} ₺).` }
+  )
 }
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// STOK BİLDİRİM E-POSTASI
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export function stokBildirimHTML(data: {
   ad_soyad?: string
@@ -982,32 +1102,106 @@ export function stokBildirimHTML(data: {
   urun_url: string
   fiyat?: number
 }): string {
-  return emailShell(`
-    ${header('Müjde! Beklediğiniz Ürün Stokta! 🔔', 'Stok bildirim talebiniz güncellendi')}
+  return emailShell(
+    `
+    ${header('Beklediğiniz Ürün Stokta!', 'Stok bildirim talebiniz güncellendi')}
+    ${statusBadge('green', '🔔', 'Takip ettiğiniz ürün yeniden satışa sunuldu.')}
 
-    <div style="background-color:#181818;border:1px solid #262626;border-radius:8px;padding:24px;margin-bottom:18px">
-      <div style="color:#fff;font-size:16px;font-weight:700;margin-bottom:8px">
-        Merhaba ${data.ad_soyad || 'Değerli Müşterimiz'},
-      </div>
-      <div style="color:#a3a3a3;font-size:14px;line-height:1.6;margin-bottom:20px">
-        Daha önce stok takibine aldığınız <strong>"${data.urun_adi}"</strong> ürünü yeniden sescim.com stoklarında satışa sunulmuştur.
-      </div>
-
-      <div style="background-color:#1f1f1f;border:1px solid #333;border-radius:8px;padding:16px;margin-bottom:24px;text-align:center">
-        <div style="color:#ffffff;font-size:18px;font-weight:800;margin-bottom:6px">${data.urun_adi}</div>
-        ${data.fiyat ? `<div style="color:#DA291C;font-size:20px;font-weight:900">${data.fiyat.toLocaleString('tr-TR')} ₺</div>` : ''}
-      </div>
-
-      <div style="text-align:center;margin-top:20px">
-        <a href="${data.urun_url}" style="display:inline-block;padding:16px 36px;background-color:#DA291C;color:#ffffff;text-decoration:none;font-weight:800;font-size:15px;border-radius:6px;text-transform:uppercase;letter-spacing:0.05em;box-shadow:0 4px 16px rgba(218,41,28,0.4)">
-          Ürünü İncele ve Satın Al →
-        </a>
-      </div>
-
-      <div style="text-align:center;margin-top:18px;color:#666;font-size:11px">
-        Stoklar hızla tükenebilir. Kaçırmamak için siparişinizi hemen oluşturabilirsiniz.
-      </div>
+    <div style="font-family:${FONT_STACK};color:#334155;font-size:14px;line-height:22px;margin-bottom:16px;">
+      Merhaba <strong style="color:#0f172a;">${esc(data.ad_soyad || 'Değerli Müşterimiz')}</strong>,<br>
+      Daha önce stok takibine aldığınız <strong style="color:#0f172a;">&ldquo;${esc(data.urun_adi)}&rdquo;</strong> ürünü yeniden sescim.com stoklarında satışa sunulmuştur.
     </div>
-  `)
+
+    <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;">
+      <tr>
+        <td align="center" style="padding:18px;">
+          <div style="font-family:${FONT_STACK};color:#0f172a;font-size:17px;font-weight:800;margin-bottom:6px;">${esc(data.urun_adi)}</div>
+          ${data.fiyat ? `<div style="font-family:${FONT_STACK};color:#DA291C;font-size:20px;font-weight:900;">${data.fiyat.toLocaleString('tr-TR')} ₺</div>` : ''}
+        </td>
+      </tr>
+    </table>
+
+    ${ctaButton(data.urun_url, 'Ürünü İncele ve Satın Al &rarr;')}
+
+    <div style="text-align:center;margin-top:14px;color:#64748b;font-size:11px;">
+      Stoklar hızla tükenebilir. Kaçırmamak için siparişinizi hemen oluşturabilirsiniz.
+    </div>
+  `,
+    { preheader: `Müjde! "${data.urun_adi}" yeniden Sescim stoklarında.` }
+  )
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// ŞİFRE SIFIRLAMA DOĞRULAMA KODU E-POSTASI (OTP)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export function sifreSifirlamaKodHTML(data: { code: string; expiresMinutes?: number }): string {
+  const minutes = data.expiresMinutes ?? 15
+  return emailShell(
+    `
+    ${header('Şifre Sıfırlama Kodunuz', 'Sescim hesap güvenliği doğrulaması')}
+    <div style="font-family:${FONT_STACK};color:#334155;font-size:14px;line-height:22px;margin-bottom:20px;">
+      Sescim.com hesabınız için şifre sıfırlama talebinde bulundunuz. Yeni şifrenizi belirlemek için aşağıdaki 6 haneli doğrulama kodunu kullanabilirsiniz:
+    </div>
+
+    <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:20px;background-color:#fef2f2;border:2px dashed #DA291C;border-radius:12px;border-collapse:separate;">
+      <tr>
+        <td align="center" style="padding:22px 16px;">
+          <div style="font-family:'Courier New',Courier,monospace;font-size:38px;line-height:42px;font-weight:900;letter-spacing:10px;color:#DA291C;padding-left:10px;">
+            ${esc(data.code)}
+          </div>
+        </td>
+      </tr>
+    </table>
+
+    ${statusBadge('amber', '⏱️', `Bu kod güvenlik nedeniyle ${minutes} dakika boyunca geçerlidir.`)}
+
+    <div style="font-family:${FONT_STACK};color:#64748b;font-size:12px;line-height:19px;">
+      Eğer bu talebi siz yapmadıysanız lütfen bu e-postayı dikkate almayınız. Hesabınız tamamen güvendedir.
+    </div>
+  `,
+    { preheader: `Sescim şifre sıfırlama kodunuz: ${data.code} (${minutes} dk geçerli).` }
+  )
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ÜYEYE ÖZEL İNDİRİM KUPONU E-POSTASI
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export function ozelKuponHTML(data: {
+  ad_soyad?: string
+  kod: string
+  indirim_etiketi: string
+  aciklama: string
+  min_tutar_metni?: string
+  son_kullanim_tarihi: string
+  sepet_url: string
+}): string {
+  return emailShell(
+    `
+    ${header('Size Özel İndirim Kuponunuz Hazır!', 'Hesabınıza tanımlanan tek kullanımlık ayrıcalık')}
+    <div style="font-family:${FONT_STACK};color:#334155;font-size:14px;line-height:22px;margin-bottom:18px;">
+      ${data.ad_soyad ? `Merhaba <strong style="color:#0f172a;">${esc(data.ad_soyad)}</strong>,<br>` : 'Merhaba,<br>'}
+      Sescim.com hesabınıza size özel tek kullanımlık <strong style="color:#DA291C;">${esc(data.indirim_etiketi)}</strong> kuponu tanımlandı.
+    </div>
+
+    <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background-color:#fef2f2;border:2px dashed #DA291C;border-radius:12px;border-collapse:separate;">
+      <tr>
+        <td align="center" style="padding:20px 18px;">
+          <div style="font-family:${FONT_STACK};color:#991b1b;font-size:11px;text-transform:uppercase;letter-spacing:0.14em;font-weight:800;">Kupon Kodunuz</div>
+          <div style="font-family:'Courier New',Courier,monospace;color:#0f172a;font-size:28px;line-height:34px;font-weight:900;letter-spacing:3px;margin:8px 0;">
+            ${esc(data.kod)}
+          </div>
+          <div style="font-family:${FONT_STACK};color:#475569;font-size:12px;line-height:18px;">
+            ${esc(data.aciklama)}${data.min_tutar_metni ? esc(data.min_tutar_metni) : ''}<br>
+            Son kullanım tarihi: <strong style="color:#0f172a;">${esc(data.son_kullanim_tarihi)}</strong>
+          </div>
+        </td>
+      </tr>
+    </table>
+
+    ${ctaButton(data.sepet_url, 'Sepette Hemen Kullan &rarr;')}
+  `,
+    { preheader: `Size özel ${data.indirim_etiketi} kuponunuz: ${data.kod}` }
+  )
+}

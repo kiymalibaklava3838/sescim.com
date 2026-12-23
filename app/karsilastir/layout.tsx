@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Ürün Karşılaştırma | Sescim',
+  title: 'Ürün Karşılaştırma',
   description: 'Seçtiğiniz profesyonel ses, ışık ve müzik ekipmanlarını teknik özelliklerine ve fiyatlarına göre yan yana karşılaştırın.',
   alternates: {
     canonical: '/karsilastir',

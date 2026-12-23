@@ -2,7 +2,8 @@ import { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowRight, ShieldCheck, Tag, Flame, Sparkles, Clock, Snowflake } from 'lucide-react'
-import { isNewYearCampaignMeta, isNewYearThemeEnabled } from '@/lib/seasonal-theme'
+import { isNewYearCampaignMeta } from '@/lib/seasonal-theme'
+import { getSeasonalThemeConfig } from '@/lib/seasonal-theme-server'
 import { createAkdagServerClient } from '@/lib/supabase-akdag'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { LIGHT_PRODUCT_FIELDS } from '@/lib/product-queries'
@@ -123,19 +124,27 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const slug = slugifyCampaign(decodeURIComponent(params.slug || ''))
   if (slug === 'sescim-haftasi') {
-    return { title: 'Sescim Haftası | Sescim' }
+    return { title: 'Sescim Haftası' }
   }
   const { primaryMeta } = await getCampaignData(params.slug)
   const titleName = primaryMeta?.kampanya_adi || slug.replace(/-/g, ' ').toUpperCase()
   const baseUrl = getSiteUrl()
+  const rawTitle = `${titleName} - Özel Kampanya İndirimleri`
+  const description =
+    primaryMeta?.vurgu_metni ||
+    `${titleName} kapsamında seçili profesyonel ses, ışık, stüdyo ve sahne ekipmanlarında özel indirim fırsatları Sescim.com'da!`
 
   return {
-    title: `${titleName} - Özel Kampanya İndirimleri | Sescim`,
-    description:
-      primaryMeta?.vurgu_metni ||
-      `${titleName} kapsamında seçili profesyonel ses, ışık, stüdyo ve sahne ekipmanlarında özel indirim fırsatları Sescim.com'da!`,
+    title: rawTitle,
+    description,
     alternates: {
       canonical: `${baseUrl}/kampanya/${slug}`,
+    },
+    openGraph: {
+      title: `${rawTitle} | Sescim`,
+      description,
+      url: `${baseUrl}/kampanya/${slug}`,
+      images: [{ url: `${baseUrl}/og-default.png`, width: 1200, height: 630, alt: titleName }],
     },
   }
 }
@@ -150,8 +159,9 @@ export default async function KampanyaSlugPage({ params }: { params: { slug: str
   const theme = primaryMeta
     ? BADGE_COLOR_THEMES[primaryMeta.rozet_rengi] || BADGE_COLOR_THEMES.black
     : BADGE_COLOR_THEMES.black
+  const { newYearEnabled } = await getSeasonalThemeConfig()
   const isNewYearHero =
-    isNewYearThemeEnabled() &&
+    newYearEnabled &&
     (isNewYearCampaignMeta(primaryMeta) ||
       normalizedSlug.includes('yilbasi') ||
       normalizedSlug.includes('yeni-yil'))

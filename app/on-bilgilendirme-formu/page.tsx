@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft, FileText, Phone, Mail, MapPin, ShieldCheck } from 'lucide-react'
 
 export const metadata = {
-  title: 'Ön Bilgilendirme Formu | sescim.com',
+  title: 'Ön Bilgilendirme Formu',
   description: 'sescim.com ön bilgilendirme formu — 6502 sayılı Tüketicinin Korunması Hakkında Kanun uyarınca tüketici bilgilendirme şartları.',
 }
 

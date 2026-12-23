@@ -25,11 +25,18 @@ export default function HeroSlider({ initialSlides }: HeroSliderProps) {
   const touchStartX = useRef<number | null>(null)
   const touchEndX = useRef<number | null>(null)
 
-  // Fetch active banners on client-side and subscribe to Realtime updates
+  // Sunucudan gelen banner'ları senkronize et; yalnızca boşsa istemciden tek seferlik yedek sorgu yap.
+  // Admin banner eklediğinde/güncellediğinde zaten revalidatePath('/') çalıştığından ziyaretçi başına Realtime WebSocket açmaya gerek yoktur.
   useEffect(() => {
+    if (initialSlides && initialSlides.length > 0) {
+      setSlides(initialSlides)
+      return
+    }
+
+    let active = true
     const supabase = createClient()
 
-    async function loadLatestBanners() {
+    async function loadFallbackBanners() {
       try {
         const { data, error } = await supabase
           .from('store_banners')
@@ -38,33 +45,21 @@ export default function HeroSlider({ initialSlides }: HeroSliderProps) {
           .order('sort_order', { ascending: true })
           .order('created_at', { ascending: false })
 
+        if (!active) return
         if (!error && data && data.length > 0) {
-          const parsed = data.map((b: StoreBanner) => parseBannerContent(b))
-          setSlides(parsed)
-        } else if (!initialSlides || initialSlides.length === 0) {
+          setSlides(data.map((b: StoreBanner) => parseBannerContent(b)))
+        } else {
           setSlides(DEFAULT_HERO_SLIDES)
         }
       } catch (err) {
-        console.error('HeroSlider client fetch failed:', err)
+        console.error('HeroSlider client fallback fetch failed:', err)
       }
     }
 
-    loadLatestBanners()
-
-    // Realtime subscription for instant live updates without page reload
-    const channel = supabase
-      .channel('hero-slider-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'store_banners' },
-        () => {
-          loadLatestBanners()
-        }
-      )
-      .subscribe()
+    loadFallbackBanners()
 
     return () => {
-      supabase.removeChannel(channel)
+      active = false
     }
   }, [initialSlides])
 

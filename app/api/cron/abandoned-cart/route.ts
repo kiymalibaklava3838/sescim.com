@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { terkedilmisSepetHTML } from '@/lib/email'
 import { sendEmail } from '@/lib/send-email'
 import { getSiteUrl } from '@/lib/site-url'
-import { getKur, dovizToTL } from '@/lib/kur'
+import { hydrateProductsWithStorefrontPricing } from '@/lib/cart-pricing-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +36,6 @@ async function handleAbandonedCarts(req: NextRequest) {
 
     const supabase = supabaseAdmin()
     const baseUrl = getSiteUrl()
-    const kur = await getKur()
 
     // 2 saat öncesi ile 48 saat öncesi arasındaki sepet kayıtları
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
@@ -96,31 +95,28 @@ async function handleAbandonedCarts(req: NextRequest) {
 
       if (!userEmail) continue
 
-      // 4. Sepetteki ürünlerin detaylarını çek
+      // 4. Sepetteki ürünlerin canlı vitrin fiyatlarını çek (flas_indirimler, outlet, sescim_fiyatlar dahil)
       const urunIds = items.map((i: any) => i.urun_id)
-      const { data: products } = await supabase
-        .from('urunler')
-        .select('id, ad, fotograflar, fiyat, indirimli_fiyat, sescim_fiyat, sescim_indirimli_fiyat, para_birimi')
-        .in('id', urunIds)
-
-      if (!products || products.length === 0) continue
+      const hydratedMap = await hydrateProductsWithStorefrontPricing(urunIds)
 
       let totalTL = 0
-      const formattedUrunler = products.map((p) => {
-        const cartItem = items.find((i: any) => i.urun_id === p.id)
-        const adet = cartItem?.adet || 1
-        const pb = p.para_birimi || 'TRY'
-        const rawFiyat = p.sescim_indirimli_fiyat || p.sescim_fiyat || p.indirimli_fiyat || p.fiyat || 0
-        const fiyatTL = dovizToTL(rawFiyat, pb, kur)
-        totalTL += fiyatTL * adet
+      const formattedUrunler = items
+        .map((cartItem: any) => {
+          const hp = hydratedMap.get(cartItem.urun_id)
+          if (!hp) return null
+          const adet = Number(cartItem?.adet) || 1
+          const fiyatTL = hp.pricing.effectivePriceTL
+          totalTL += fiyatTL * adet
+          return {
+            ad: hp.ad,
+            fiyat: fiyatTL,
+            adet,
+            fotograf: hp.fotograf || undefined,
+          }
+        })
+        .filter(Boolean) as Array<{ ad: string; fiyat: number; adet: number; fotograf?: string }>
 
-        return {
-          ad: p.ad,
-          fiyat: fiyatTL,
-          adet,
-          fotograf: Array.isArray(p.fotograflar) && p.fotograflar[0] ? p.fotograflar[0] : undefined,
-        }
-      })
+      if (formattedUrunler.length === 0) continue
 
       // 5. Hatırlatma e-postasını oluştur ve gönder
       const html = terkedilmisSepetHTML({
